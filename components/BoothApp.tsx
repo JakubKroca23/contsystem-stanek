@@ -9,7 +9,6 @@ import {
   DEFAULT_MACHINE,
   STORAGE_KEY,
   STORAGE_KEY_LEGACY,
-  exhibitHasObjectControls,
   isExhibit,
   mergeMachinePose,
   normDeg,
@@ -27,8 +26,6 @@ import type { RemotePoseTarget } from "./scene/RemotePoseLerp";
 import { ConfigPanel } from "./ConfigPanel";
 import { ShareButton } from "./ShareButton";
 import { ObjectContextMenu } from "./ObjectContextMenu";
-import { ObjectDimensionsPanel } from "./ObjectDimensionsPanel";
-import { ObjectAppearancePanel } from "./ObjectAppearancePanel";
 
 const LOCK_DENIED_MESSAGE = "Upravuje někdo jiný";
 
@@ -51,6 +48,8 @@ function mergeItems(saved: Exhibit[]): Exhibit[] {
       d: typeof prev.d === "number" ? prev.d : item.d,
       h: typeof prev.h === "number" ? prev.h : item.h,
       appearanceId: prev.appearanceId ?? item.appearanceId ?? DEFAULT_APPEARANCE_ID,
+      figurePose: prev.figurePose ?? item.figurePose,
+      figureOutfit: prev.figureOutfit ?? item.figureOutfit,
     };
   });
 }
@@ -269,6 +268,7 @@ export default function BoothApp() {
       void (async () => {
         const ok = await selectItem(id);
         if (!ok) return;
+        setInteractionMode("move");
         setContextMenu({ id, clientX, clientY });
       })();
     },
@@ -313,6 +313,7 @@ export default function BoothApp() {
     })();
   }, [viewToken]);
 
+  const nudgeRaf = useRef<number | null>(null);
   const nudge = useCallback((dx: number, dz: number, dRot: number) => {
     if (readOnly || !selected) return;
     if (selected === BOOTH_GROUP_ID) {
@@ -332,9 +333,14 @@ export default function BoothApp() {
     const nextItems = itemsRef.current.map((entry) => (entry.id === selected ? next : entry));
     itemsRef.current = nextItems;
     delete remoteTargets.current[selected];
-    setItems(nextItems);
+    // Live: jen cíl po zastavení + commit (ne stream FPS). Lokálně max 1× / frame.
     sendPose({ itemId: selected, x: next.x, z: next.z, rot: next.rot, machine: machinesRef.current[selected] });
     scheduleCommit();
+    if (nudgeRaf.current != null) return;
+    nudgeRaf.current = window.requestAnimationFrame(() => {
+      nudgeRaf.current = null;
+      setItems(itemsRef.current);
+    });
   }, [lockedByOther, readOnly, scheduleCommit, selected, sendPose]);
 
   const setPose = useCallback((id: string, patch: Partial<MachinePose>) => {
@@ -468,7 +474,6 @@ export default function BoothApp() {
           onContextMenu={openContextMenu}
           onMode={setMode}
           onNudge={nudge}
-          onPose={setPose}
           foreignLocks={foreignLocks}
           remoteTargets={remoteTargets}
         />
@@ -480,39 +485,16 @@ export default function BoothApp() {
         return (
           <ObjectContextMenu
             menu={contextMenu}
-            hasControls={exhibitHasObjectControls(menuItem.kind)}
-            onControls={() => {
-              setInteractionMode("controls");
-              setContextMenu(null);
-            }}
-            onDimensions={() => {
-              setInteractionMode("dimensions");
-              setContextMenu(null);
-            }}
-            onAppearance={() => {
-              setInteractionMode("appearance");
-              setContextMenu(null);
-            }}
+            item={menuItem}
+            pose={machines[menuItem.id] ?? DEFAULT_MACHINE}
+            onPose={setPose}
+            onDimensions={(patch) => updateItem(menuItem.id, patch)}
+            onAppearance={(appearanceId) => updateItem(menuItem.id, { appearanceId })}
+            onItemPatch={(patch) => updateItem(menuItem.id, patch)}
             onClose={() => setContextMenu(null)}
           />
         );
       })()}
-
-      {!readOnly && interactionMode === "dimensions" && selectedItem && (
-        <ObjectDimensionsPanel
-          item={selectedItem}
-          onChange={(patch) => updateItem(selectedItem.id, patch)}
-          onClose={() => setInteractionMode("move")}
-        />
-      )}
-
-      {!readOnly && interactionMode === "appearance" && selectedItem && (
-        <ObjectAppearancePanel
-          item={selectedItem}
-          onChange={(appearanceId) => updateItem(selectedItem.id, { appearanceId })}
-          onClose={() => setInteractionMode("move")}
-        />
-      )}
 
       {readOnly && (
         <div className="pointer-events-none absolute inset-x-0 top-3 z-40 flex justify-center px-3">
@@ -636,24 +618,17 @@ export default function BoothApp() {
               <span className="text-white/90">Celá expozice</span> — táhni plochou (levé) / šipkami posuneš celý stánek ·{" "}
               <span className="text-white/90">Esc</span> = zrušit
             </>
-          ) : interactionMode === "controls" ? (
-            <>
-              <span className="text-white/90">Ovládání</span> objektu ·{" "}
-              <span className="text-white/90">Esc</span> = zrušit
-            </>
           ) : interactionMode === "move" ? (
             <>
-              <span className="text-white/90">Oblouky</span> = otočení ·{" "}
-              <span className="text-white/90">šipky / Q E</span> = jemný posun ·{" "}
-              <span className="text-white/90">kolečko</span> = posun pohledu ·{" "}
-              <span className="text-white/90">pravý</span> = menu ·{" "}
+              <span className="text-white/90">Táhni</span> = posun ·{" "}
+              <span className="text-white/90">oblouky</span> = otočení ·{" "}
+              <span className="text-white/90">pravý</span> = menu (ovládání) ·{" "}
               <span className="text-white/90">Esc</span> = zrušit
             </>
           ) : (
             <>
-              <span className="text-white/90">Levé</span> = otáčení kamery ·{" "}
-              <span className="text-white/90">kolečko</span> = posun pohledu ·{" "}
-              <span className="text-white/90">scroll</span> = zoom ·{" "}
+              <span className="text-white/90">Levé</span> = posun pohledu ·{" "}
+              <span className="text-white/90">kolečko</span> = otáčení ·{" "}
               <span className="text-white/90">pravý</span> = menu ·{" "}
               <span className="text-white/90">Esc</span> = zrušit
             </>

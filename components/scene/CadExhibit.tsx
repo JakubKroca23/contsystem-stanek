@@ -9,6 +9,7 @@ import { createPalletForksCad } from "@/lib/cad/pallet-cad";
 import type { MachinePose } from "@/lib/layout";
 import { publicPath } from "@/lib/public-path";
 import { CounterDesktopProps } from "./CounterDesktopProps";
+import { ClaudiaFigure } from "./ClaudiaFigure";
 import { EricFigure } from "./EricFigure";
 
 export { CadFlagContsystem, CadFlagComet } from "./FlagGlb";
@@ -62,13 +63,18 @@ export function CadBarStool({ selected }: { selected?: boolean }) {
 export function CadFigure({
   selected,
   figurePose,
+  figureOutfit,
 }: {
   selected?: boolean;
   figurePose?: "stand" | "sit";
-  /** Zachováno kvůli layoutu; vizuál je jednotný Eric GLB. */
+  /** 2 = žena (Claudia); jinak muž (Eric). */
   figureOutfit?: 0 | 1 | 2 | 3 | 4;
 }) {
-  return <EricFigure selected={selected} figurePose={figurePose ?? "stand"} />;
+  const pose = figurePose ?? "stand";
+  if (figureOutfit === 2) {
+    return <ClaudiaFigure selected={selected} figurePose={pose} />;
+  }
+  return <EricFigure selected={selected} figurePose={pose} />;
 }
 
 export function CadPalletForks({ selected }: { selected?: boolean }) {

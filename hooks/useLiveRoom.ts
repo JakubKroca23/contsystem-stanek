@@ -43,8 +43,9 @@ type PendingLock = {
 
 const RECONNECT_MIN_MS = 500;
 const RECONNECT_MAX_MS = 5000;
-const POSE_THROTTLE_MS = 33;
-const COMMIT_DEBOUNCE_MS = 280;
+/** Jen finální pozice po zastavení tahu — ne stream ~30 FPS. */
+const POSE_IDLE_MS = 220;
+const COMMIT_DEBOUNCE_MS = 350;
 const HEARTBEAT_MS = 5000;
 
 function createClientId() {
@@ -197,25 +198,16 @@ export function useLiveRoom({
     send({ type: "pose", ...pose });
   }, [readOnly, send]);
 
+  /** Pošle cílovou pozici až po nečinnosti (ne průběžný stream při tahu). */
   const sendPose = useCallback(
     (pose: LivePose) => {
       if (readOnly) return;
       pendingPose.current = pose;
-      const elapsed = Date.now() - lastPoseSentAt.current;
-      if (elapsed >= POSE_THROTTLE_MS) {
-        if (poseTimer.current) {
-          clearTimeout(poseTimer.current);
-          poseTimer.current = null;
-        }
+      if (poseTimer.current) clearTimeout(poseTimer.current);
+      poseTimer.current = setTimeout(() => {
+        poseTimer.current = null;
         flushPose();
-        return;
-      }
-      if (!poseTimer.current) {
-        poseTimer.current = setTimeout(() => {
-          poseTimer.current = null;
-          flushPose();
-        }, POSE_THROTTLE_MS - elapsed);
-      }
+      }, POSE_IDLE_MS);
     },
     [flushPose, readOnly],
   );

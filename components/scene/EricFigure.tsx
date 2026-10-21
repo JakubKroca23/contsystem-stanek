@@ -113,13 +113,13 @@ function applyPose(root: THREE.Object3D, pose: Pose, rest: RestPose) {
     return;
   }
 
-  // Sed: stehna / kolena / chodidla (osa Z podle kostí nohou)
+  // Sed: obě nohy dopředu (stejný znaménko — zrcadlené ± ohýbá jednu dozadu skrz židli)
   addRot(root, "upperleg_l", 0, 0, 85);
   addRot(root, "lowerleg_l", 0, 0, -95);
   addRot(root, "foot_l", 0, 0, 22);
-  addRot(root, "upperleg_r", 0, 0, -85);
-  addRot(root, "lowerleg_r", 0, 0, 95);
-  addRot(root, "foot_r", 0, 0, -22);
+  addRot(root, "upperleg_r", 0, 0, 85);
+  addRot(root, "lowerleg_r", 0, 0, -95);
+  addRot(root, "foot_r", 0, 0, 22);
   addRot(root, "spine_01", 0, 0, 10);
   addRot(root, "spine_02", 0, 0, 6);
   // Paže mírně dopředu (klín)
@@ -135,6 +135,7 @@ function applyPose(root: THREE.Object3D, pose: Pose, rest: RestPose) {
   flushSkeleton(root);
 }
 
+/** Gloss → roughness s dolní mezí, ať kůže/látka nejsou voskově lesklé. */
 function invertGlossToRoughness(map: THREE.Texture): THREE.CanvasTexture {
   const img = map.image as HTMLImageElement | ImageBitmap;
   const w = ("naturalWidth" in img ? img.naturalWidth : img.width) || 1;
@@ -146,9 +147,12 @@ function invertGlossToRoughness(map: THREE.Texture): THREE.CanvasTexture {
   ctx.drawImage(img as CanvasImageSource, 0, 0);
   const data = ctx.getImageData(0, 0, w, h);
   for (let i = 0; i < data.data.length; i += 4) {
-    data.data[i] = 255 - data.data[i];
-    data.data[i + 1] = 255 - data.data[i + 1];
-    data.data[i + 2] = 255 - data.data[i + 2];
+    // invert + bias: min ~0.55 roughness, max ~1.0
+    const inv = 255 - data.data[i];
+    const v = Math.min(255, Math.round(140 + inv * 0.45));
+    data.data[i] = v;
+    data.data[i + 1] = v;
+    data.data[i + 2] = v;
   }
   ctx.putImageData(data, 0, 0);
   const tex = new THREE.CanvasTexture(canvas);
@@ -175,9 +179,9 @@ export function EricFigure({
     c.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
-      mesh.castShadow = true;
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
+      mesh.frustumCulled = true;
     });
     return c;
   }, [scene]);
@@ -198,10 +202,11 @@ export function EricFigure({
     const mat = new THREE.MeshStandardMaterial({
       map: dif,
       normalMap: norm,
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughnessMap,
-      metalness: 0.04,
-      roughness: 0.55,
-      envMapIntensity: 0.9,
+      metalness: 0,
+      roughness: 0.88,
+      envMapIntensity: 0.35,
     });
 
     clone.traverse((obj) => {
