@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import type { CadHandle } from "@/lib/cad/types";
 import { createTableCad, createChairCad, createCounterCad, createStoolCad } from "@/lib/cad/furniture-cad";
-import { createFigureCad } from "@/lib/cad/figure-cad";
+import { createFigureCad, type FigureOptions } from "@/lib/cad/figure-cad";
 import { createPalletForksCad } from "@/lib/cad/pallet-cad";
 import type { MachinePose } from "@/lib/layout";
 import { publicPath } from "@/lib/public-path";
@@ -58,8 +58,20 @@ export function CadBarStool({ selected }: { selected?: boolean }) {
   return <CadObject factory={createStoolCad} selected={selected} />;
 }
 
-export function CadFigure({ selected }: { selected?: boolean }) {
-  return <CadObject factory={createFigureCad} selected={selected} />;
+export function CadFigure({
+  selected,
+  figurePose,
+  figureOutfit,
+}: {
+  selected?: boolean;
+  figurePose?: FigureOptions["pose"];
+  figureOutfit?: FigureOptions["outfit"];
+}) {
+  const factory = useMemo(
+    () => () => createFigureCad({ pose: figurePose, outfit: figureOutfit }),
+    [figurePose, figureOutfit],
+  );
+  return <CadObject factory={factory} selected={selected} />;
 }
 
 export function CadPalletForks({ selected }: { selected?: boolean }) {

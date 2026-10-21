@@ -10,6 +10,9 @@ export type ExhibitKind =
   | "figure"
   | "pallet-forks";
 
+/** Identifikátor varianty vzhledu; výchozí = současný model. */
+export const DEFAULT_APPEARANCE_ID = "default";
+
 export type Exhibit = {
   id: string;
   kind: ExhibitKind;
@@ -24,6 +27,20 @@ export type Exhibit = {
   w: number;
   d: number;
   h: number;
+  /** Varianta designu; chybí / default = současný vzhled. */
+  appearanceId?: string;
+  /** Figurína: stání / sezení. */
+  figurePose?: "stand" | "sit";
+  /** Figurína: varianta oblečení 0–4. */
+  figureOutfit?: 0 | 1 | 2 | 3 | 4;
+};
+
+export type InteractionMode = "idle" | "move" | "dimensions" | "appearance";
+
+export type ContextMenuState = {
+  id: string;
+  clientX: number;
+  clientY: number;
 };
 
 export const BOOTH_W = 10;
@@ -210,17 +227,118 @@ export const DEFAULT_LAYOUT: Exhibit[] = [
     d: 1.9,
     h: 1.78,
   },
+  // —— Lidé na stánku (byznys / návštěvníci) ——
   {
-    id: "figure",
+    id: "figure-sit-1",
     kind: "figure",
-    name: "Figurína 175 cm",
-    detail: "jen měřítko, v zadání není",
-    x: 5.55,
-    z: 1.85,
-    rot: 210,
+    name: "U stolu · host",
+    detail: "sedí, jednání",
+    x: 4.12,
+    z: 1.48,
+    rot: 155,
+    w: 0.45,
+    d: 0.55,
+    h: 1.35,
+    figurePose: "sit",
+    figureOutfit: 0,
+  },
+  {
+    id: "figure-sit-2",
+    kind: "figure",
+    name: "U stolu · obchodník",
+    detail: "sedí, jednání",
+    x: 5.26,
+    z: 1.45,
+    rot: 205,
+    w: 0.45,
+    d: 0.55,
+    h: 1.35,
+    figurePose: "sit",
+    figureOutfit: 2,
+  },
+  {
+    id: "figure-sit-3",
+    kind: "figure",
+    name: "U stolu · partner",
+    detail: "sedí naproti",
+    x: 4.69,
+    z: 0.42,
+    rot: 5,
+    w: 0.45,
+    d: 0.55,
+    h: 1.35,
+    figurePose: "sit",
+    figureOutfit: 1,
+  },
+  {
+    id: "figure-counter",
+    kind: "figure",
+    name: "U pultu · hosteska",
+    detail: "ContSystem, stojí",
+    x: 9.15,
+    z: 4.15,
+    rot: 35,
     w: 0.4,
     d: 0.4,
     h: 1.75,
+    figurePose: "stand",
+    figureOutfit: 2,
+  },
+  {
+    id: "figure-visitor",
+    kind: "figure",
+    name: "U pultu · návštěvník",
+    detail: "stojí u barovek",
+    x: 9.55,
+    z: 5.05,
+    rot: -150,
+    w: 0.4,
+    d: 0.4,
+    h: 1.75,
+    figurePose: "stand",
+    figureOutfit: 3,
+  },
+  {
+    id: "figure-goupil",
+    kind: "figure",
+    name: "U Goupilu · technik",
+    detail: "ukazuje stroj",
+    x: 4.35,
+    z: 2.55,
+    rot: -40,
+    w: 0.4,
+    d: 0.4,
+    h: 1.75,
+    figurePose: "stand",
+    figureOutfit: 4,
+  },
+  {
+    id: "figure-foton",
+    kind: "figure",
+    name: "U Rangeru · zájemce",
+    detail: "prohlíží vůz",
+    x: 6.55,
+    z: 2.35,
+    rot: 25,
+    w: 0.4,
+    d: 0.4,
+    h: 1.75,
+    figurePose: "stand",
+    figureOutfit: 0,
+  },
+  {
+    id: "figure-aisle",
+    kind: "figure",
+    name: "V uličce · kolemjdoucí",
+    detail: "prochází kolem",
+    x: 6.2,
+    z: 4.55,
+    rot: -95,
+    w: 0.4,
+    d: 0.4,
+    h: 1.75,
+    figurePose: "stand",
+    figureOutfit: 1,
   },
 ];
 

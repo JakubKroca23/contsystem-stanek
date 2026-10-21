@@ -3,19 +3,19 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
-import { BOOTH_D, BOOTH_W } from "@/lib/layout";
+import { BOOTH_D, BOOTH_W, type InteractionMode } from "@/lib/layout";
 import { mat } from "../materials";
 import { beginSceneDrag, endSceneDrag } from "../scene-drag";
 
-const CLICK_PX = 6;
-
 export function BoothPad({
   selected,
-  onSelect,
+  interactionMode,
+  onContextMenu,
   onNudge,
 }: {
   selected?: boolean;
-  onSelect?: () => void;
+  interactionMode?: InteractionMode;
+  onContextMenu?: (clientX: number, clientY: number) => void;
   onNudge?: (dx: number, dz: number) => void;
 }) {
   const grid = useMemo(() => {
@@ -47,6 +47,7 @@ export function BoothPad({
   const selectedRef = useRef(!!selected);
   const right = useRef(new THREE.Vector3());
   const look = useRef(new THREE.Vector3());
+  const canMove = interactionMode === "move" && !!selected && !!onNudge;
 
   useEffect(() => {
     onNudgeRef.current = onNudge;
@@ -76,7 +77,7 @@ export function BoothPad({
     );
   };
 
-  const interactive = !!(onSelect || onNudge);
+  const interactive = !!(onContextMenu || onNudge);
 
   return (
     <group>
@@ -85,24 +86,27 @@ export function BoothPad({
         position={[BOOTH_W / 2, 0.005, BOOTH_D / 2]}
         receiveShadow
         material={mat.stand}
-        onClick={
-          interactive
+        onContextMenu={
+          interactive && onContextMenu
             ? (event: ThreeEvent<MouseEvent>) => {
-                if (event.button !== 0 || event.delta > CLICK_PX) return;
                 event.stopPropagation();
-                onSelect?.();
+                event.nativeEvent.preventDefault();
+                onContextMenu(event.clientX, event.clientY);
               }
             : undefined
         }
         onPointerDown={
           interactive
             ? (event: ThreeEvent<PointerEvent>) => {
-                if (event.button !== 0) return;
-                event.stopPropagation();
-                if (!selected) {
-                  onSelect?.();
+                if (event.button === 2) {
+                  if (!onContextMenu) return;
+                  event.stopPropagation();
+                  event.nativeEvent.preventDefault();
+                  onContextMenu(event.clientX, event.clientY);
                   return;
                 }
+                if (event.button !== 0 || !canMove) return;
+                event.stopPropagation();
                 if (drag.current) return;
                 const pointerId = event.pointerId;
                 drag.current = { x: event.clientX, y: event.clientY, moved: false, pointerId };
@@ -145,7 +149,7 @@ export function BoothPad({
         onPointerOver={
           interactive
             ? () => {
-                document.body.style.cursor = selected ? "grab" : "pointer";
+                document.body.style.cursor = canMove ? "grab" : "pointer";
               }
             : undefined
         }

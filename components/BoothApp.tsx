@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BOOTH_GROUP_ID,
+  DEFAULT_APPEARANCE_ID,
   DEFAULT_BOOTH_SHIFT,
   DEFAULT_LAYOUT,
   DEFAULT_MACHINE,
@@ -13,7 +14,9 @@ import {
   normDeg,
   round2,
   type BoothShift,
+  type ContextMenuState,
   type Exhibit,
+  type InteractionMode,
   type MachinePose,
 } from "@/lib/layout";
 import { readViewTokenFromLocation } from "@/lib/share";
@@ -21,6 +24,9 @@ import { useLiveScene } from "@/hooks/useLiveScene";
 import { CanvasScene, type GizmoMode } from "./scene/CanvasScene";
 import { ConfigPanel } from "./ConfigPanel";
 import { ShareButton } from "./ShareButton";
+import { ObjectContextMenu } from "./ObjectContextMenu";
+import { ObjectDimensionsPanel } from "./ObjectDimensionsPanel";
+import { ObjectAppearancePanel } from "./ObjectAppearancePanel";
 
 type SavedState = {
   items: Exhibit[];
@@ -32,7 +38,16 @@ function mergeItems(saved: Exhibit[]): Exhibit[] {
   return DEFAULT_LAYOUT.map((item) => {
     const prev = byId.get(item.id);
     if (!prev) return item;
-    return { ...item, x: prev.x, z: prev.z, rot: prev.rot };
+    return {
+      ...item,
+      x: prev.x,
+      z: prev.z,
+      rot: prev.rot,
+      w: typeof prev.w === "number" ? prev.w : item.w,
+      d: typeof prev.d === "number" ? prev.d : item.d,
+      h: typeof prev.h === "number" ? prev.h : item.h,
+      appearanceId: prev.appearanceId ?? item.appearanceId ?? DEFAULT_APPEARANCE_ID,
+    };
   });
 }
 
@@ -81,11 +96,37 @@ export default function BoothApp() {
   const [boothShift, setBoothShift] = useState<BoothShift>(initial.current.boothShift);
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setMode] = useState<GizmoMode>("translate");
+  const [interactionMode, setInteractionMode] = useState<InteractionMode>("idle");
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [panelOpen, setPanelOpen] = useState(!readOnly);
   const [hovered, setHovered] = useState<string | null>(null);
   const [machines, setMachines] = useState<Record<string, MachinePose>>(defaultMachines);
   const [viewError, setViewError] = useState<string | null>(null);
+
+  const clearInteraction = useCallback(() => {
+    setSelected(null);
+    setContextMenu(null);
+    setInteractionMode("idle");
+  }, []);
+
+  const selectOnly = useCallback((id: string | null) => {
+    setSelected(id);
+    setContextMenu(null);
+    setInteractionMode("idle");
+  }, []);
+
+  const openContextMenu = useCallback((id: string, clientX: number, clientY: number) => {
+    if (readOnly) return;
+    setSelected(id);
+    setContextMenu({ id, clientX, clientY });
+    setInteractionMode("idle");
+  }, [readOnly]);
+
+  const updateItem = useCallback((id: string, patch: Partial<Exhibit>) => {
+    if (readOnly) return;
+    setItems((prev) => prev.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)));
+  }, [readOnly]);
 
   const itemsRef = useRef(items);
   const machinesRef = useRef(machines);
@@ -203,9 +244,11 @@ export default function BoothApp() {
           event.preventDefault();
           moveBooth(0, step);
         } else if (event.key === "Escape") {
-          setSelected(null);
+          clearInteraction();
         } else if (event.key === "g" || event.key === "G") {
           setMode("translate");
+          setInteractionMode("move");
+          setContextMenu(null);
         } else if (event.key === "h" || event.key === "H") {
           setPanelOpen((open) => !open);
         }
@@ -240,18 +283,22 @@ export default function BoothApp() {
       } else if (event.key === "e" || event.key === "E") {
         move(0, 0, turn);
       } else if (event.key === "Escape") {
-        setSelected(null);
+        clearInteraction();
       } else if (event.key === "g" || event.key === "G") {
         setMode("translate");
+        setInteractionMode("move");
+        setContextMenu(null);
       } else if (event.key === "r" || event.key === "R") {
         setMode("rotate");
+        setInteractionMode("move");
+        setContextMenu(null);
       } else if (event.key === "h" || event.key === "H") {
         setPanelOpen((open) => !open);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readOnly]);
+  }, [readOnly, clearInteraction]);
 
   const resetLayout = () => {
     if (readOnly) return;
@@ -260,10 +307,13 @@ export default function BoothApp() {
     setHidden({});
     setMachines(defaultMachines());
     setSelected("goupil");
+    setContextMenu(null);
+    setInteractionMode("idle");
     window.setTimeout(() => void pushNow(), 0);
   };
 
   const boothSelected = selected === BOOTH_GROUP_ID;
+  const selectedItem = selected && selected !== BOOTH_GROUP_ID ? items.find((entry) => entry.id === selected) : undefined;
 
   if (viewError) {
     return (
@@ -289,13 +339,50 @@ export default function BoothApp() {
           hovered={hovered}
           mode={mode}
           readOnly={readOnly}
-          onSelect={setSelected}
+          interactionMode={interactionMode}
+          onSelect={clearInteraction}
           onHover={setHovered}
+          onContextMenu={openContextMenu}
           onMode={setMode}
           onNudge={nudge}
           onPose={setPose}
         />
       </div>
+
+      {!readOnly && contextMenu && (
+        <ObjectContextMenu
+          menu={contextMenu}
+          onMove={() => {
+            setInteractionMode("move");
+            setContextMenu(null);
+          }}
+          onDimensions={() => {
+            setInteractionMode("dimensions");
+            setContextMenu(null);
+          }}
+          onAppearance={() => {
+            setInteractionMode("appearance");
+            setContextMenu(null);
+          }}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
+
+      {!readOnly && interactionMode === "dimensions" && selectedItem && (
+        <ObjectDimensionsPanel
+          item={selectedItem}
+          onChange={(patch) => updateItem(selectedItem.id, patch)}
+          onClose={() => setInteractionMode("idle")}
+        />
+      )}
+
+      {!readOnly && interactionMode === "appearance" && selectedItem && (
+        <ObjectAppearancePanel
+          item={selectedItem}
+          onChange={(appearanceId) => updateItem(selectedItem.id, { appearanceId })}
+          onClose={() => setInteractionMode("idle")}
+        />
+      )}
 
       {readOnly && (
         <div className="pointer-events-none absolute inset-x-0 top-3 z-40 flex justify-center px-3">
@@ -319,7 +406,7 @@ export default function BoothApp() {
                   foton: mergeMachinePose(nextMachines.foton),
                   counter: mergeMachinePose(nextMachines.counter),
                 });
-                setSelected(null);
+                selectOnly(null);
                 window.setTimeout(() => void pushNow(), 0);
               }}
             />
@@ -328,7 +415,7 @@ export default function BoothApp() {
               type="button"
               data-on={boothSelected}
               className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45"
-              onClick={() => setSelected(boothSelected ? null : BOOTH_GROUP_ID)}
+              onClick={() => selectOnly(boothSelected ? null : BOOTH_GROUP_ID)}
             >
               Celá expozice
             </button>
@@ -354,7 +441,7 @@ export default function BoothApp() {
             <li>
               <button
                 type="button"
-                onClick={() => setSelected(BOOTH_GROUP_ID)}
+                onClick={() => selectOnly(BOOTH_GROUP_ID)}
                 data-on={boothSelected}
                 className="mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10 data-[on=true]:bg-[#1574d4]/35"
               >
@@ -369,7 +456,7 @@ export default function BoothApp() {
                 <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => setSelected(item.id)}
+                    onClick={() => selectOnly(item.id)}
                     onPointerEnter={() => setHovered(item.id)}
                     onPointerLeave={() => setHovered(null)}
                     data-on={active}
@@ -408,18 +495,24 @@ export default function BoothApp() {
         <div className="max-w-[min(92vw,560px)] rounded-xl border border-white/15 bg-[#12151a]/50 px-3 py-2 text-center text-[11px] leading-relaxed text-white/75 shadow-lg backdrop-blur-md">
           {readOnly ? (
             <>Scéna se aktualizuje živě · úpravy jsou vypnuté</>
-          ) : boothSelected ? (
+          ) : boothSelected && interactionMode === "move" ? (
             <>
               <span className="text-white/90">Celá expozice</span> — táhni plochou / šipkami posuneš celý stánek ·{" "}
               <span className="text-white/90">Esc</span> = zrušit
             </>
-          ) : (
+          ) : interactionMode === "move" ? (
             <>
               <span className="text-white/90">Táhni</span> objektem = posun ·{" "}
               <span className="text-white/90">oblouky</span> = otočení ·{" "}
               <span className="text-white/90">šipky / Q E</span> = jemný pohyb ·{" "}
-              <span className="text-white/90">Sdílet</span> = jen prohlížení ·{" "}
-              <span className="text-white/90">Esc</span> = zrušit výběr
+              <span className="text-white/90">Esc</span> = zrušit
+            </>
+          ) : (
+            <>
+              <span className="text-white/90">Pravý klik</span> = menu (přesunout / rozměry / vzhled) ·{" "}
+              <span className="text-white/90">levé</span> = posun kamery ·{" "}
+              <span className="text-white/90">kolečko</span> = otáčení · scroll = zoom ·{" "}
+              <span className="text-white/90">Esc</span> = zrušit
             </>
           )}
         </div>

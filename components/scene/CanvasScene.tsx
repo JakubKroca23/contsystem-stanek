@@ -9,10 +9,12 @@ import * as THREE from "three";
 import {
   BOOTH_GROUP_ID,
   DEFAULT_BOOTH_SHIFT,
+  DEFAULT_LAYOUT,
   DEFAULT_MACHINE,
   footprintOutside,
   type BoothShift,
   type Exhibit,
+  type InteractionMode,
   type MachinePose,
 } from "@/lib/layout";
 import { Foton, Goupil } from "./vehicles";
@@ -31,10 +33,13 @@ import {
 } from "./CadExhibit";
 import { BoothPad, Hall } from "./Hall";
 import { beginSceneDrag, endSceneDrag, isSceneDragging } from "./scene-drag";
+import { DistanceAwareZoom } from "./DistanceAwareZoom";
 
 export type GizmoMode = "translate" | "rotate";
 
 const PANEL_W = 260;
+const MIN_DISTANCE = 0.28;
+const MAX_DISTANCE = 48;
 
 /** Outline potřebuje meshe — Group samotný nic nevykreslí. */
 function collectMeshes(root: THREE.Object3D | undefined): THREE.Object3D[] {
@@ -53,21 +58,25 @@ function collectMeshes(root: THREE.Object3D | undefined): THREE.Object3D[] {
   return meshes;
 }
 
+function defaultEnvelope(item: Exhibit) {
+  return DEFAULT_LAYOUT.find((entry) => entry.id === item.id) ?? item;
+}
+
 /** Viditelný hover/select rámeček (nezávislý na postprocessing Outline). */
 function ModelAccent({
   w,
   d,
-  kind,
+  h,
   mode,
 }: {
   w: number;
   d: number;
-  kind: Exhibit["kind"];
+  h: number;
   mode: "hover" | "selected";
 }) {
-  const vehicle = kind === "goupil" || kind === "foton";
-  const h = vehicle ? 2.35 : kind === "flag-cs" || kind === "flag-comet" ? 2.2 : kind === "figure" ? 1.85 : 1.15;
-  const color = mode === "hover" ? "#ffcc00" : "#2f8fff";
+  const color = mode === "hover" ? "#e8c86a" : "#2f8fff";
+  const fillOpacity = mode === "hover" ? 0.055 : 0.1;
+  const edgeOpacity = mode === "hover" ? 0.42 : 0.95;
   const edges = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(w * 1.06, h, d * 1.06)), [w, d, h]);
   useEffect(() => () => edges.dispose(), [edges]);
 
@@ -75,17 +84,25 @@ function ModelAccent({
     <group position={[0, h / 2, 0]} raycast={() => null}>
       <mesh raycast={() => null}>
         <boxGeometry args={[w * 1.06, h, d * 1.06]} />
-        <meshBasicMaterial color={color} transparent opacity={mode === "hover" ? 0.16 : 0.1} depthWrite={false} />
+        <meshBasicMaterial color={color} transparent opacity={fillOpacity} depthWrite={false} />
       </mesh>
       <lineSegments geometry={edges} raycast={() => null}>
-        <lineBasicMaterial color={color} transparent opacity={0.95} />
+        <lineBasicMaterial color={color} transparent opacity={edgeOpacity} />
       </lineSegments>
     </group>
   );
 }
 
-function Model({ kind, pose, selected }: { kind: Exhibit["kind"]; pose: MachinePose; selected?: boolean }) {
-  switch (kind) {
+function Model({
+  item,
+  pose,
+  selected,
+}: {
+  item: Exhibit;
+  pose: MachinePose;
+  selected?: boolean;
+}) {
+  switch (item.kind) {
     case "goupil":
       return <Goupil pose={pose} selected={selected} />;
     case "foton":
@@ -103,19 +120,18 @@ function Model({ kind, pose, selected }: { kind: Exhibit["kind"]; pose: MachineP
     case "flag-comet":
       return <CadFlagComet selected={selected} />;
     case "figure":
-      return <CadFigure selected={selected} />;
+      return (
+        <CadFigure
+          selected={selected}
+          figurePose={item.figurePose}
+          figureOutfit={item.figureOutfit}
+        />
+      );
     case "pallet-forks":
       return <CadPalletForks selected={selected} />;
     default:
       return null;
   }
-}
-
-const CLICK_PX = 6;
-
-/** Jen levý button — pravý/prostřední patří OrbitControls (pan / zoom). */
-function isPrimaryClick(event: ThreeEvent<MouseEvent>) {
-  return event.button === 0 && event.delta <= CLICK_PX;
 }
 
 function isPrimaryPointer(event: ThreeEvent<PointerEvent>) {
@@ -205,7 +221,8 @@ function ExhibitNode({
   selected,
   hovered,
   readOnly,
-  onSelect,
+  interactionMode,
+  onContextMenu,
   onHover,
   onBind,
   onNudge,
@@ -216,7 +233,8 @@ function ExhibitNode({
   selected: boolean;
   hovered: boolean;
   readOnly?: boolean;
-  onSelect: (id: string) => void;
+  interactionMode: InteractionMode;
+  onContextMenu: (id: string, clientX: number, clientY: number) => void;
   onHover: (id: string | null) => void;
   onBind: (id: string, object: THREE.Object3D | null) => void;
   onNudge: (dx: number, dz: number, dRot: number) => void;
@@ -231,6 +249,12 @@ function ExhibitNode({
   const { camera, controls } = useThree();
   const right = useRef(new THREE.Vector3());
   const look = useRef(new THREE.Vector3());
+  const canMove = !readOnly && interactionMode === "move" && selected;
+
+  const base = defaultEnvelope(item);
+  const sx = item.w / Math.max(1e-6, base.w);
+  const sy = item.h / Math.max(1e-6, base.h);
+  const sz = item.d / Math.max(1e-6, base.d);
 
   useEffect(() => {
     onBindRef.current = onBind;
@@ -267,30 +291,34 @@ function ExhibitNode({
 
   useEffect(() => () => stopDragRef.current?.(), []);
 
-  const showHover = hovered;
+  const openMenu = (clientX: number, clientY: number) => {
+    if (readOnly) return;
+    onContextMenu(item.id, clientX, clientY);
+  };
+
+  const showHover = hovered && !selected;
   const showSelected = selected && !hovered;
 
   return (
     <group position={[item.x, 0, item.z]} rotation={[0, (item.rot * Math.PI) / 180, 0]}>
-      {/* Drag/select + outline bind jen na 3D modelu — ne šipky / HUD */}
       <group
         ref={groupRef}
-        onClick={(event) => {
-          if (!isPrimaryClick(event)) return;
+        scale={[sx, sy, sz]}
+        onContextMenu={(event) => {
           event.stopPropagation();
-          onSelect(item.id);
+          event.nativeEvent.preventDefault();
+          openMenu(event.clientX, event.clientY);
         }}
         onPointerDown={(event) => {
+          if (event.button === 2) {
+            event.stopPropagation();
+            event.nativeEvent.preventDefault();
+            openMenu(event.clientX, event.clientY);
+            return;
+          }
           if (!isPrimaryPointer(event)) return;
+          if (!canMove) return;
           event.stopPropagation();
-          if (readOnly) {
-            onSelect(item.id);
-            return;
-          }
-          if (!selected) {
-            onSelect(item.id);
-            return;
-          }
           if (drag.current) return;
           const pointerId = event.pointerId;
           drag.current = { x: event.clientX, y: event.clientY, moved: false, pointerId };
@@ -298,7 +326,6 @@ function ExhibitNode({
           setOrbit(false);
           document.body.style.cursor = "grabbing";
 
-          // Window listeners: R3F by při přesahu přes jiný model ztratil move/up.
           const onMove = (ev: PointerEvent) => {
             const state = drag.current;
             if (!state || ev.pointerId !== pointerId) return;
@@ -334,7 +361,7 @@ function ExhibitNode({
           event.stopPropagation();
           if (isSceneDragging()) return;
           onHover(item.id);
-          document.body.style.cursor = selected ? "grab" : "pointer";
+          document.body.style.cursor = canMove ? "grab" : "pointer";
         }}
         onPointerOut={(event) => {
           event.stopPropagation();
@@ -343,11 +370,11 @@ function ExhibitNode({
           document.body.style.cursor = "";
         }}
       >
-        <Model kind={item.kind} pose={pose} selected={selected} />
+        <Model item={item} pose={pose} selected={selected && interactionMode === "move"} />
       </group>
-      {showHover && <ModelAccent w={item.w} d={item.d} kind={item.kind} mode="hover" />}
-      {showSelected && <ModelAccent w={item.w} d={item.d} kind={item.kind} mode="selected" />}
-      {selected && !readOnly && (
+      {showHover && <ModelAccent w={item.w} d={item.d} h={item.h} mode="hover" />}
+      {showSelected && <ModelAccent w={item.w} d={item.d} h={item.h} mode="selected" />}
+      {selected && !readOnly && interactionMode === "move" && (
         <>
           <TransformArrows w={item.w} d={item.d} onNudge={onNudge} />
           <ObjectHud item={item} pose={pose} onPose={onPose} />
@@ -365,8 +392,10 @@ function SceneBody({
   selected,
   hovered,
   readOnly,
+  interactionMode,
   onSelect,
   onHover,
+  onContextMenu,
   onNudge,
   onPose,
 }: {
@@ -377,8 +406,10 @@ function SceneBody({
   selected: string | null;
   hovered: string | null;
   readOnly?: boolean;
+  interactionMode: InteractionMode;
   onSelect: (id: string | null) => void;
   onHover: (id: string | null) => void;
+  onContextMenu: (id: string, clientX: number, clientY: number) => void;
   onNudge: (dx: number, dz: number, dRot: number) => void;
   onPose: (id: string, patch: Partial<MachinePose>) => void;
 }) {
@@ -395,9 +426,8 @@ function SceneBody({
     });
   };
   const selectedObj = selected && selected !== BOOTH_GROUP_ID ? nodes[selected] : undefined;
-  const hoverObj = hovered ? nodes[hovered] : undefined;
+  const hoverObj = hovered && hovered !== selected ? nodes[hovered] : undefined;
 
-  // Outline musí dostat meshe (ne Group) a zůstat namountovaný — jinak IdManager přeteče vrstvy
   const hoverMeshes = useMemo(() => {
     if (!hoverObj) return [];
     return collectMeshes(hoverObj);
@@ -435,7 +465,8 @@ function SceneBody({
       <group position={[boothShift.x, 0, boothShift.z]}>
         <BoothPad
           selected={boothSelected}
-          onSelect={readOnly ? undefined : () => onSelect(BOOTH_GROUP_ID)}
+          interactionMode={interactionMode}
+          onContextMenu={readOnly ? undefined : (x, y) => onContextMenu(BOOTH_GROUP_ID, x, y)}
           onNudge={readOnly ? undefined : (dx, dz) => onNudge(dx, dz, 0)}
         />
 
@@ -449,21 +480,21 @@ function SceneBody({
               selected={selected === item.id}
               hovered={hovered === item.id}
               readOnly={readOnly}
-              onSelect={onSelect}
+              interactionMode={interactionMode}
+              onContextMenu={onContextMenu}
               onHover={onHover}
               onBind={bind}
               onNudge={onNudge}
               onPose={onPose}
             />
           ))}
-
       </group>
 
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[5, 0, 8]}
-        onClick={(event) => {
-          if (!isPrimaryClick(event)) return;
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
           onSelect(null);
         }}
       >
@@ -474,13 +505,13 @@ function SceneBody({
       <OrbitControls
         makeDefault
         enableDamping
+        enableZoom={false}
         dampingFactor={0.048}
         rotateSpeed={0.52}
         panSpeed={0.58}
-        zoomSpeed={0.38}
         maxPolarAngle={Math.PI / 2 - 0.04}
-        minDistance={0.28}
-        maxDistance={48}
+        minDistance={MIN_DISTANCE}
+        maxDistance={MAX_DISTANCE}
         zoomToCursor
         screenSpacePanning
         mouseButtons={{
@@ -490,16 +521,17 @@ function SceneBody({
         }}
         target={[5.4 + boothShift.x, 1.25, 2.2 + boothShift.z]}
       />
+      <DistanceAwareZoom minDistance={MIN_DISTANCE} maxDistance={MAX_DISTANCE} />
 
       <EffectComposer multisampling={4} autoClear={false}>
         <Outline
           selection={hoverMeshes}
           selectionLayer={10}
-          edgeStrength={hoverMeshes.length ? 12 : 0}
-          pulseSpeed={0.6}
-          visibleEdgeColor="#ffcc00"
-          hiddenEdgeColor="#ff9900"
-          kernelSize={KernelSize.MEDIUM}
+          edgeStrength={hoverMeshes.length ? 3.2 : 0}
+          pulseSpeed={0.2}
+          visibleEdgeColor="#d4b45a"
+          hiddenEdgeColor="#c9a24a"
+          kernelSize={KernelSize.SMALL}
           blur
           xRay
         />
@@ -528,8 +560,10 @@ export function CanvasScene(props: {
   hovered: string | null;
   mode?: GizmoMode;
   readOnly?: boolean;
+  interactionMode: InteractionMode;
   onSelect: (id: string | null) => void;
   onHover: (id: string | null) => void;
+  onContextMenu: (id: string, clientX: number, clientY: number) => void;
   onMode?: (mode: GizmoMode) => void;
   onNudge: (dx: number, dz: number, dRot: number) => void;
   onPose: (id: string, patch: Partial<MachinePose>) => void;
@@ -544,8 +578,9 @@ export function CanvasScene(props: {
       onCreated={({ gl }) => {
         gl.shadowMap.enabled = true;
         gl.shadowMap.type = THREE.PCFShadowMap;
+        gl.domElement.addEventListener("contextmenu", (event) => event.preventDefault());
       }}
-      >
+    >
       <Suspense fallback={null}>
         <SceneBody {...props} boothShift={boothShift} />
       </Suspense>
