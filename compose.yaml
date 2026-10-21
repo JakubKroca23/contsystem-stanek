@@ -38,9 +38,9 @@ services:
       - "traefik.http.routers.konfigurator-stanku.tls.certresolver=letsencrypt"
       - "traefik.http.routers.konfigurator-stanku.tls.domains[0].main=zakazky.contsystem.cz"
       - "traefik.http.routers.konfigurator-stanku.service=konfigurator-stanku"
-      # Pretty share URL → Next basePath + ?view=
+      # Pretty share URL → Next basePath (token zůstane v browser path; klient čte /stanek/<token>)
       - "traefik.http.middlewares.stanek-share.replacepathregex.regex=^/stanek/([^/]+)/?$$"
-      - "traefik.http.middlewares.stanek-share.replacepathregex.replacement=/apps/konfigurator-stanku/?view=$$1"
+      - "traefik.http.middlewares.stanek-share.replacepathregex.replacement=/apps/konfigurator-stanku"
       - "traefik.http.routers.konfigurator-share.rule=Host(`share.propoj.app`) && PathRegexp(`^/stanek/[^/]+/?$$`)"
       - "traefik.http.routers.konfigurator-share.priority=300"
       - "traefik.http.routers.konfigurator-share.entrypoints=websecure"

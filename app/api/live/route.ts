@@ -2,9 +2,6 @@ import { getLiveState, isValidViewToken, publicLiveState, putLiveState, subscrib
 import type { LiveScenePayload } from "@/lib/live-types";
 import { isExhibit, type Exhibit, type MachinePose } from "@/lib/layout";
 
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
-
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const view = url.searchParams.get("view");
