@@ -17,8 +17,10 @@ import {
   type Exhibit,
 } from "@/lib/layout";
 
+const OVER_EPS = 0.04;
+
 function hasOverflow(o: ReturnType<typeof footprintOverflow>) {
-  return o.left > 0.04 || o.right > 0.04 || o.front > 0.04 || o.back > 0.04;
+  return o.left > OVER_EPS || o.right > OVER_EPS || o.front > OVER_EPS || o.back > OVER_EPS;
 }
 
 /** Celková obálka W×D×H v lokálu objektu (parent = RemotePoseLerp). */
@@ -47,6 +49,10 @@ export function EnvelopeDims({
   return <primitive object={group} />;
 }
 
+/**
+ * Kóty přesahu: osa stánku, krátký úsek od hranice stánku k extrémnímu rohu AABB.
+ * (Dřív se kreslily přes střed objektu → vypadaly jako diagonály / nesmysl.)
+ */
 function boothOverflowLines(item: Exhibit): DimLine[] {
   const over = footprintOverflow(item);
   if (!hasOverflow(over)) return [];
@@ -56,53 +62,73 @@ function boothOverflowLines(item: Exhibit): DimLine[] {
   let maxX = -Infinity;
   let minZ = Infinity;
   let maxZ = -Infinity;
+  let atMaxX = corners[0]!;
+  let atMinX = corners[0]!;
+  let atMaxZ = corners[0]!;
+  let atMinZ = corners[0]!;
   for (const p of corners) {
-    minX = Math.min(minX, p.x);
-    maxX = Math.max(maxX, p.x);
-    minZ = Math.min(minZ, p.z);
-    maxZ = Math.max(maxZ, p.z);
+    if (p.x >= maxX) {
+      maxX = p.x;
+      atMaxX = p;
+    }
+    if (p.x <= minX) {
+      minX = p.x;
+      atMinX = p;
+    }
+    if (p.z >= maxZ) {
+      maxZ = p.z;
+      atMaxZ = p;
+    }
+    if (p.z <= minZ) {
+      minZ = p.z;
+      atMinZ = p;
+    }
   }
-  const midZ = (minZ + maxZ) / 2;
-  const midX = (minX + maxX) / 2;
-  const y = 0.08;
+
+  const y = 0.07;
+  const tick = 0.2;
   const lines: DimLine[] = [];
 
-  if (over.right > 0.04) {
+  if (over.right > OVER_EPS) {
+    const z = atMaxX.z;
     lines.push({
-      p1: new THREE.Vector3(BOOTH_W, y, midZ),
-      p2: new THREE.Vector3(maxX, y, midZ),
-      ext1: new THREE.Vector3(BOOTH_W, y, midZ - 0.25),
-      ext2: new THREE.Vector3(maxX, y, midZ - 0.25),
+      p1: new THREE.Vector3(BOOTH_W, y, z),
+      p2: new THREE.Vector3(maxX, y, z),
+      ext1: new THREE.Vector3(BOOTH_W, y, z + tick),
+      ext2: new THREE.Vector3(maxX, y, z + tick),
       mm: `přesah ${Math.round(over.right * 1000)} mm`,
       warn: true,
     });
   }
-  if (over.left > 0.04) {
+  if (over.left > OVER_EPS) {
+    const z = atMinX.z;
     lines.push({
-      p1: new THREE.Vector3(0, y, midZ),
-      p2: new THREE.Vector3(minX, y, midZ),
-      ext1: new THREE.Vector3(0, y, midZ + 0.25),
-      ext2: new THREE.Vector3(minX, y, midZ + 0.25),
+      p1: new THREE.Vector3(0, y, z),
+      p2: new THREE.Vector3(minX, y, z),
+      ext1: new THREE.Vector3(0, y, z + tick),
+      ext2: new THREE.Vector3(minX, y, z + tick),
       mm: `přesah ${Math.round(over.left * 1000)} mm`,
       warn: true,
     });
   }
-  if (over.front > 0.04) {
+  if (over.front > OVER_EPS) {
+    const x = atMaxZ.x;
     lines.push({
-      p1: new THREE.Vector3(midX, y, BOOTH_D),
-      p2: new THREE.Vector3(midX, y, maxZ),
-      ext1: new THREE.Vector3(midX - 0.25, y, BOOTH_D),
-      ext2: new THREE.Vector3(midX - 0.25, y, maxZ),
+      p1: new THREE.Vector3(x, y, BOOTH_D),
+      p2: new THREE.Vector3(x, y, maxZ),
+      ext1: new THREE.Vector3(x - tick, y, BOOTH_D),
+      ext2: new THREE.Vector3(x - tick, y, maxZ),
       mm: `přesah ${Math.round(over.front * 1000)} mm`,
       warn: true,
     });
   }
-  if (over.back > 0.04) {
+  if (over.back > OVER_EPS) {
+    const x = atMinZ.x;
     lines.push({
-      p1: new THREE.Vector3(midX, y, 0),
-      p2: new THREE.Vector3(midX, y, minZ),
-      ext1: new THREE.Vector3(midX + 0.25, y, 0),
-      ext2: new THREE.Vector3(midX + 0.25, y, minZ),
+      p1: new THREE.Vector3(x, y, 0),
+      p2: new THREE.Vector3(x, y, minZ),
+      ext1: new THREE.Vector3(x + tick, y, 0),
+      ext2: new THREE.Vector3(x + tick, y, minZ),
       mm: `přesah ${Math.round(over.back * 1000)} mm`,
       warn: true,
     });

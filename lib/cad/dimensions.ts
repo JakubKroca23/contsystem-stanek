@@ -39,9 +39,10 @@ const STYLE_WARN: DimStyle = {
   labelBg: "rgba(40,20,0,0.95)",
   labelStroke: "rgba(251,191,36,0.95)",
   labelFg: "#fde68a",
-  spriteScale: [1.05, 0.26],
-  arrowSide: 0.09,
-  arrowBack: 0.15,
+  // Menší než obálkové kóty — přesahy bývají krátké (desítky cm).
+  spriteScale: [0.62, 0.18],
+  arrowSide: 0.055,
+  arrowBack: 0.1,
 };
 
 function roundRect(
