@@ -129,32 +129,36 @@ export function BoothPad({
         onPointerDown={
           interactive
             ? (event: ThreeEvent<PointerEvent>) => {
-                if (event.button === 0) {
-                  const pointerId = event.pointerId;
-                  const startX = event.clientX;
-                  const startY = event.clientY;
-                  let moved = false;
-                  const onMove = (ev: PointerEvent) => {
-                    if (ev.pointerId !== pointerId) return;
-                    if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) moved = true;
-                  };
-                  const onUp = (ev: PointerEvent) => {
-                    if (ev.pointerId !== pointerId) return;
-                    window.removeEventListener("pointermove", onMove);
-                    window.removeEventListener("pointerup", onUp);
-                    window.removeEventListener("pointercancel", onUp);
-                    if (!moved) onSelect?.();
-                  };
-                  window.addEventListener("pointermove", onMove);
-                  window.addEventListener("pointerup", onUp);
-                  window.addEventListener("pointercancel", onUp);
+                // Kolečko = posun kamery (OrbitControls) — nezasahovat.
+                if (event.button === 1) return;
+                if (event.button !== 0) return;
+
+                // Vybraná plocha stánku: levý tah = posun celé expozice.
+                if (selected && canDrag) {
+                  event.stopPropagation();
+                  event.nativeEvent.preventDefault();
+                  startDrag(event);
                   return;
                 }
-                if (event.button !== 1) return;
-                event.stopPropagation();
-                event.nativeEvent.preventDefault();
-                onSelect?.();
-                startDrag(event);
+
+                const pointerId = event.pointerId;
+                const startX = event.clientX;
+                const startY = event.clientY;
+                let moved = false;
+                const onMove = (ev: PointerEvent) => {
+                  if (ev.pointerId !== pointerId) return;
+                  if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) moved = true;
+                };
+                const onUp = (ev: PointerEvent) => {
+                  if (ev.pointerId !== pointerId) return;
+                  window.removeEventListener("pointermove", onMove);
+                  window.removeEventListener("pointerup", onUp);
+                  window.removeEventListener("pointercancel", onUp);
+                  if (!moved) onSelect?.();
+                };
+                window.addEventListener("pointermove", onMove);
+                window.addEventListener("pointerup", onUp);
+                window.addEventListener("pointercancel", onUp);
               }
             : undefined
         }
