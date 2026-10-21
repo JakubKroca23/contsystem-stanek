@@ -43,9 +43,13 @@ ENV PORT=3000
 ENV BOOTH_DB_PATH=/data/booth.db
 
 COPY --from=build --chown=nextjs:nodejs /app/public ./public
-COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=build --chown=nextjs:nodejs /app/node_modules/better-sqlite3 ./node_modules/better-sqlite3
+COPY --from=build --chown=nextjs:nodejs /app/package.json ./package.json
+COPY --from=build --chown=nextjs:nodejs /app/next.config.ts ./next.config.ts
+COPY --from=build --chown=nextjs:nodejs /app/server.mjs ./server.mjs
+COPY --from=build --chown=nextjs:nodejs /app/lib/live-locks.mjs ./lib/live-locks.mjs
+COPY --from=build --chown=nextjs:nodejs /app/lib/live-ws-hub.mjs ./lib/live-ws-hub.mjs
+COPY --from=build --chown=nextjs:nodejs /app/.next ./.next
+COPY --from=build --chown=nextjs:nodejs /app/node_modules ./node_modules
 
 COPY --link --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
@@ -53,4 +57,4 @@ EXPOSE 3000
 VOLUME ["/data"]
 
 ENTRYPOINT ["docker-entrypoint.sh"]
-CMD ["node", "server.js"]
+CMD ["node", "server.mjs"]

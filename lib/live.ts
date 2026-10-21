@@ -16,9 +16,19 @@ const LIVE_ID = "default";
 
 type Listener = (state: LiveSceneState) => void;
 
+type BoothLiveBridge = {
+  getLiveState: typeof getLiveState;
+  isValidViewToken: typeof isValidViewToken;
+  subscribeLive: typeof subscribeLive;
+  publicLiveState: typeof publicLiveState;
+  putLiveState: typeof putLiveState;
+};
+
 declare global {
   // eslint-disable-next-line no-var
   var __liveListeners: Set<Listener> | undefined;
+  // eslint-disable-next-line no-var
+  var __boothLive: BoothLiveBridge | undefined;
 }
 
 function listeners() {
@@ -214,3 +224,15 @@ export function publicLiveState(state: LiveSceneState, includeToken = false): Om
     ...(includeToken ? { viewToken } : {}),
   };
 }
+
+export function registerLiveBridge() {
+  globalThis.__boothLive = {
+    getLiveState,
+    isValidViewToken,
+    subscribeLive,
+    publicLiveState,
+    putLiveState,
+  };
+}
+
+registerLiveBridge();

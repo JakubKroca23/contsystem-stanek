@@ -11,7 +11,6 @@ const nextConfig: NextConfig = {
         images: { unoptimized: true },
       }
     : {
-        output: "standalone",
         ...(basePath ? { basePath, assetPrefix: basePath } : {}),
         allowedDevOrigins: ["127.0.0.1", "localhost", "*.agent.cvm.dev", "zakazky.contsystem.cz"],
         cacheComponents: true,
