@@ -11,10 +11,12 @@ import {
 import {
   BOOTH_D,
   BOOTH_W,
+  exhibitFootprint,
   footprintOverflow,
   footprintWorldCorners,
   type DimensionsMode,
   type Exhibit,
+  type MachinePose,
 } from "@/lib/layout";
 
 const OVER_EPS = 0.04;
@@ -23,22 +25,30 @@ function hasOverflow(o: ReturnType<typeof footprintOverflow>) {
   return o.left > OVER_EPS || o.right > OVER_EPS || o.front > OVER_EPS || o.back > OVER_EPS;
 }
 
+function footprintItem(item: Exhibit, pose: MachinePose | undefined) {
+  const fp = exhibitFootprint(item, pose);
+  return { ...item, w: fp.w, d: fp.d, h: fp.h };
+}
+
 /** Celková obálka W×D×H v lokálu objektu (parent = RemotePoseLerp). */
 export function EnvelopeDims({
   item,
+  pose,
   selected,
   mode,
 }: {
   item: Exhibit;
+  pose: MachinePose;
   selected: boolean;
   mode: DimensionsMode;
 }) {
   const showEnvelope = mode === "all" || (mode === "auto" && selected);
+  const fp = exhibitFootprint(item, pose);
 
   const group = useMemo(() => {
     if (!showEnvelope) return null;
-    return buildDimensionGroup(footprintDims(item.w, item.d, item.h), true);
-  }, [item.w, item.d, item.h, showEnvelope]);
+    return buildDimensionGroup(footprintDims(fp.w, fp.d, fp.h), true);
+  }, [fp.w, fp.d, fp.h, showEnvelope]);
 
   useEffect(() => {
     if (!group) return;
@@ -51,7 +61,6 @@ export function EnvelopeDims({
 
 /**
  * Kóty přesahu: osa stánku, krátký úsek od hranice stánku k extrémnímu rohu AABB.
- * (Dřív se kreslily přes střed objektu → vypadaly jako diagonály / nesmysl.)
  */
 function boothOverflowLines(item: Exhibit): DimLine[] {
   const over = footprintOverflow(item);
@@ -86,7 +95,7 @@ function boothOverflowLines(item: Exhibit): DimLine[] {
   }
 
   const y = 0.07;
-  const tick = 0.2;
+  const tick = 0.22;
   const lines: DimLine[] = [];
 
   if (over.right > OVER_EPS) {
@@ -139,21 +148,24 @@ function boothOverflowLines(item: Exhibit): DimLine[] {
 /** Přesahy přes stánek ve stánkových souřadnicích. */
 export function OverflowDims({
   item,
+  pose,
   selected,
   mode,
 }: {
   item: Exhibit;
+  pose: MachinePose;
   selected: boolean;
   mode: DimensionsMode;
 }) {
   const show = mode === "all" || (mode === "auto" && selected);
+  const sized = footprintItem(item, pose);
 
   const group = useMemo(() => {
     if (!show) return null;
-    const lines = boothOverflowLines(item);
+    const lines = boothOverflowLines(sized);
     if (!lines.length) return null;
     return buildDimensionGroup(lines, true);
-  }, [item.x, item.z, item.rot, item.w, item.d, show]);
+  }, [sized.x, sized.z, sized.rot, sized.w, sized.d, show]);
 
   useEffect(() => {
     if (!group) return;

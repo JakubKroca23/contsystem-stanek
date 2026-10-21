@@ -357,6 +357,29 @@ export function footprintOutside(item: Pick<Exhibit, "x" | "z" | "rot" | "w" | "
   return o.left > 0.04 || o.right > 0.04 || o.front > 0.04 || o.back > 0.04;
 }
 
+/**
+ * Aktuální obálka pro kóty / přesahy.
+ * U vozidel šířka roste s vysunutím podpěr — ne vždy max. (prázdný box).
+ */
+export function exhibitFootprint(
+  item: Pick<Exhibit, "kind" | "w" | "d" | "h">,
+  pose?: Pick<MachinePose, "legs" | "frontBeam"> | null,
+): { w: number; d: number; h: number } {
+  if (!pose) return { w: item.w, d: item.d, h: item.h };
+  const ext = Math.min(1, Math.max(0, Math.max(pose.legs, pose.frontBeam)));
+  if (item.kind === "goupil") {
+    const cab = 1.974;
+    const maxW = 2.988;
+    return { w: cab + (maxW - cab) * ext, d: item.d, h: item.h };
+  }
+  if (item.kind === "foton") {
+    const cab = 1.86;
+    const maxW = 2.91;
+    return { w: cab + (maxW - cab) * ext, d: item.d, h: item.h };
+  }
+  return { w: item.w, d: item.d, h: item.h };
+}
+
 export type DimensionsMode = "off" | "auto" | "all";
 
 export type MachinePose = {

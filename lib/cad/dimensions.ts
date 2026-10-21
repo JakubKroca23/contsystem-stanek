@@ -18,7 +18,11 @@ export type DimStyle = {
   labelStroke: string;
   labelFg: string;
   spriteScale: [number, number];
+  /** Half-thickness of the mesh bar between arrowheads (m). */
+  lineHalf: number;
+  /** Arrowhead base half-width (m). */
   arrowSide: number;
+  /** Arrowhead length along the dim line (m). */
   arrowBack: number;
 };
 
@@ -29,8 +33,9 @@ const STYLE_DEFAULT: DimStyle = {
   labelStroke: "rgba(56,189,248,0.95)",
   labelFg: "#7dd3fc",
   spriteScale: [0.85, 0.22],
-  arrowSide: 0.08,
-  arrowBack: 0.14,
+  lineHalf: 0.012,
+  arrowSide: 0.055,
+  arrowBack: 0.12,
 };
 
 const STYLE_WARN: DimStyle = {
@@ -39,10 +44,10 @@ const STYLE_WARN: DimStyle = {
   labelBg: "rgba(40,20,0,0.95)",
   labelStroke: "rgba(251,191,36,0.95)",
   labelFg: "#fde68a",
-  // Menší než obálkové kóty — přesahy bývají krátké (desítky cm).
-  spriteScale: [0.62, 0.18],
-  arrowSide: 0.055,
-  arrowBack: 0.1,
+  spriteScale: [0.7, 0.2],
+  lineHalf: 0.014,
+  arrowSide: 0.06,
+  arrowBack: 0.13,
 };
 
 function roundRect(
@@ -90,67 +95,121 @@ function makeLabel(text: string | number, style: DimStyle) {
   return spr;
 }
 
+function meshMat(style: DimStyle) {
+  return new THREE.MeshBasicMaterial({
+    color: style.color,
+    transparent: true,
+    opacity: style.opacity,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+/** Thick bar between two points (BoxGeometry — linewidth is unreliable in WebGL). */
+function addBar(
+  group: THREE.Group,
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  half: number,
+  mat: THREE.MeshBasicMaterial,
+) {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
+  if (len < 1e-5) return;
+  dir.normalize();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(half * 2, half * 2, len), mat);
+  mesh.position.addVectors(a, b).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+  mesh.renderOrder = 19;
+  group.add(mesh);
+}
+
+/** Filled triangular arrowhead at `to`, pointing along from→to. */
+function addSolidArrow(
+  group: THREE.Group,
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  style: DimStyle,
+  mat: THREE.MeshBasicMaterial,
+) {
+  const dir = new THREE.Vector3().subVectors(to, from);
+  if (dir.length() < 1e-4) return;
+  dir.normalize();
+  const ref = Math.abs(dir.y) > 0.85 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const side = new THREE.Vector3().crossVectors(ref, dir);
+  if (side.lengthSq() < 1e-8) side.set(0, 0, 1).cross(dir);
+  side.normalize().multiplyScalar(style.arrowSide);
+  const back = dir.clone().multiplyScalar(-style.arrowBack);
+  const tip = to.clone();
+  const left = tip.clone().add(back).add(side);
+  const right = tip.clone().add(back).sub(side);
+  // Slight lift so the flat triangle reads from above.
+  const lift = ref.clone().normalize().multiplyScalar(halfLift(style));
+  tip.add(lift);
+  left.add(lift);
+  right.add(lift);
+  const geo = new THREE.BufferGeometry();
+  const positions = new Float32Array([
+    tip.x,
+    tip.y,
+    tip.z,
+    left.x,
+    left.y,
+    left.z,
+    right.x,
+    right.y,
+    right.z,
+  ]);
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setIndex([0, 1, 2]);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = 20;
+  group.add(mesh);
+}
+
+function halfLift(style: DimStyle) {
+  return style.lineHalf * 0.35;
+}
+
 /**
  * CAD dimension overlay group (name `dimensions`, raycast-disabled).
- * Overall envelope style: bold cyan (or amber warn) lines + large mm labels.
+ * Solid arrowheads + mesh bars (visible line weight).
  */
 export function buildDimensionGroup(lines: DimLine[], visible = false): THREE.Group {
   const group = new THREE.Group();
   group.name = "dimensions";
 
-  const matCache = new Map<string, THREE.LineBasicMaterial>();
-  const lineMatFor = (warn?: boolean) => {
+  const matCache = new Map<string, THREE.MeshBasicMaterial>();
+  const matFor = (warn?: boolean) => {
     const key = warn ? "warn" : "ok";
     let mat = matCache.get(key);
     if (!mat) {
-      const style = warn ? STYLE_WARN : STYLE_DEFAULT;
-      mat = new THREE.LineBasicMaterial({
-        color: style.color,
-        transparent: true,
-        opacity: style.opacity,
-        depthTest: false,
-      });
+      mat = meshMat(warn ? STYLE_WARN : STYLE_DEFAULT);
       matCache.set(key, mat);
     }
     return mat;
   };
 
-  function arrowHead(from: THREE.Vector3, to: THREE.Vector3, style: DimStyle, mat: THREE.LineBasicMaterial) {
-    const dir = new THREE.Vector3().subVectors(to, from);
-    if (dir.length() < 1e-4) return;
-    dir.normalize();
-    const side = new THREE.Vector3(0, 1, 0).cross(dir);
-    if (side.lengthSq() < 1e-6) side.set(1, 0, 0).cross(dir);
-    side.normalize().multiplyScalar(style.arrowSide);
-    const back = dir.clone().multiplyScalar(-style.arrowBack);
-    const tip = to.clone();
-    const geo = new THREE.BufferGeometry().setFromPoints([
-      tip,
-      tip.clone().add(back).add(side),
-      tip,
-      tip.clone().add(back).sub(side),
-    ]);
-    group.add(new THREE.LineSegments(geo, mat));
-  }
-
   for (const line of lines) {
     const style = line.warn ? STYLE_WARN : STYLE_DEFAULT;
-    const mat = lineMatFor(line.warn);
-    const pts: THREE.Vector3[] = [];
-    if (line.ext1) {
-      pts.push(line.ext1, line.p1);
-    }
-    pts.push(line.p1, line.p2);
-    if (line.ext2) {
-      pts.push(line.p2, line.ext2);
-    }
-    const seg = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), mat);
-    seg.renderOrder = 19;
-    group.add(seg);
-    arrowHead(line.p1, line.p2, style, mat);
-    arrowHead(line.p2, line.p1, style, mat);
+    const mat = matFor(line.warn);
+    const full = new THREE.Vector3().subVectors(line.p2, line.p1);
+    const len = full.length();
+    if (len < 1e-4) continue;
+    const dir = full.clone().normalize();
+    // Inset bar so it meets the arrow bases cleanly.
+    const inset = Math.min(style.arrowBack * 0.92, len * 0.4);
+    const a = line.p1.clone().addScaledVector(dir, inset);
+    const b = line.p2.clone().addScaledVector(dir, -inset);
+    if (line.ext1) addBar(group, line.ext1, line.p1, style.lineHalf * 0.7, mat);
+    if (line.ext2) addBar(group, line.p2, line.ext2, style.lineHalf * 0.7, mat);
+    addBar(group, a, b, style.lineHalf, mat);
+    addSolidArrow(group, line.p1, line.p2, style, mat);
+    addSolidArrow(group, line.p2, line.p1, style, mat);
     const mid = new THREE.Vector3().addVectors(line.p1, line.p2).multiplyScalar(0.5);
-    mid.y += 0.08;
+    mid.y += 0.1;
     const spr = makeLabel(line.mm, style);
     spr.position.copy(mid);
     group.add(spr);
@@ -226,7 +285,7 @@ export function overflowDims(w: number, d: number, over: FootprintOverflow, pad 
       p2: new THREE.Vector3(0, 0.06, z1),
       ext1: new THREE.Vector3(-hw * 0.35, 0.06, z0),
       ext2: new THREE.Vector3(-hw * 0.35, 0.06, z1),
-      mm: `přesah ${mm.front}`,
+      mm: `přesah ${mm.front} mm`,
       warn: true,
     });
   }
@@ -238,7 +297,7 @@ export function overflowDims(w: number, d: number, over: FootprintOverflow, pad 
       p2: new THREE.Vector3(0, 0.06, z1),
       ext1: new THREE.Vector3(hw * 0.35, 0.06, z0),
       ext2: new THREE.Vector3(hw * 0.35, 0.06, z1),
-      mm: `přesah ${mm.back}`,
+      mm: `přesah ${mm.back} mm`,
       warn: true,
     });
   }
@@ -250,7 +309,7 @@ export function overflowDims(w: number, d: number, over: FootprintOverflow, pad 
       p2: new THREE.Vector3(x1, 0.06, 0),
       ext1: new THREE.Vector3(x0, 0.06, -hd * 0.35),
       ext2: new THREE.Vector3(x1, 0.06, -hd * 0.35),
-      mm: `přesah ${mm.right}`,
+      mm: `přesah ${mm.right} mm`,
       warn: true,
     });
   }
@@ -262,39 +321,44 @@ export function overflowDims(w: number, d: number, over: FootprintOverflow, pad 
       p2: new THREE.Vector3(x1, 0.06, 0),
       ext1: new THREE.Vector3(x0, 0.06, hd * 0.35),
       ext2: new THREE.Vector3(x1, 0.06, hd * 0.35),
-      mm: `přesah ${mm.left}`,
+      mm: `přesah ${mm.left} mm`,
       warn: true,
     });
   }
 
-  // pad unused but keeps signature flexible for callers
   void pad;
   return lines;
 }
 
 export function disposeCadRoot(root: THREE.Object3D, ownedMaterials: THREE.Material[] = []) {
+  const seen = new Set<THREE.Material>();
+  const disposeMat = (m: THREE.Material | THREE.Material[]) => {
+    const list = Array.isArray(m) ? m : [m];
+    for (const mat of list) {
+      if (!mat || seen.has(mat)) continue;
+      seen.add(mat);
+      const std = mat as THREE.MeshStandardMaterial;
+      std.map?.dispose?.();
+      mat.dispose();
+    }
+  };
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (mesh.isMesh) {
       mesh.geometry?.dispose();
+      if (mesh.material) disposeMat(mesh.material);
     }
     const line = obj as THREE.LineSegments;
     if (line.isLineSegments) {
       line.geometry?.dispose();
-      const m = line.material;
-      if (Array.isArray(m)) m.forEach((x) => x.dispose());
-      else m?.dispose();
+      if (line.material) disposeMat(line.material);
     }
     const spr = obj as THREE.Sprite;
     if (spr.isSprite) {
-      const m = spr.material;
-      m.map?.dispose();
-      m.dispose();
+      disposeMat(spr.material);
     }
   });
   for (const m of ownedMaterials) {
-    const mat = m as THREE.MeshStandardMaterial;
-    mat.map?.dispose();
-    mat.dispose();
+    disposeMat(m);
   }
 }

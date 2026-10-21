@@ -11,6 +11,7 @@ import {
   DEFAULT_BOOTH_SHIFT,
   DEFAULT_LAYOUT,
   DEFAULT_MACHINE,
+  exhibitFootprint,
   type BoothShift,
   type DimensionsMode,
   type Exhibit,
@@ -218,6 +219,7 @@ function ExhibitNode({
   const look = useRef(new THREE.Vector3());
   const { camera, controls } = useThree();
   const base = defaultEnvelope(item);
+  const fp = exhibitFootprint(item, pose);
   const sx = item.w / Math.max(1e-6, base.w);
   const sy = item.h / Math.max(1e-6, base.h);
   const sz = item.d / Math.max(1e-6, base.d);
@@ -401,20 +403,20 @@ function ExhibitNode({
       >
         <Model item={item} pose={pose} selected={false} />
       </group>
-      <EnvelopeDims item={item} selected={selected} mode={dimensionsMode} />
-      {accentMode && <ModelAccent w={item.w} d={item.d} h={item.h} mode={accentMode} />}
+      <EnvelopeDims item={item} pose={pose} selected={selected} mode={dimensionsMode} />
+      {accentMode && <ModelAccent w={fp.w} d={fp.d} h={fp.h} mode={accentMode} />}
       {lockedByOther && hovered && (
-        <Html center position={[0, item.h + 0.32, 0]} style={{ pointerEvents: "none" }}>
+        <Html center position={[0, fp.h + 0.32, 0]} style={{ pointerEvents: "none" }}>
           <div className="whitespace-nowrap rounded-full border border-orange-300/45 bg-orange-950/85 px-2 py-1 text-[11px] font-semibold text-orange-100 shadow-lg">
             Upravuje někdo jiný
           </div>
         </Html>
       )}
       {selected && !readOnly && interactionMode === "move" && (
-        <TransformArrows w={item.w} d={item.d} onNudge={onNudge} />
+        <TransformArrows w={fp.w} d={fp.d} onNudge={onNudge} />
       )}
     </RemotePoseLerp>
-    <OverflowDims item={item} selected={selected} mode={dimensionsMode} />
+    <OverflowDims item={item} pose={pose} selected={selected} mode={dimensionsMode} />
     </>
   );
 }
