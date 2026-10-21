@@ -6,15 +6,21 @@ body {
   margin: 0;
   background: #12151a;
   color: #e8eaed;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  /* iOS safe area pro spodní lišty */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
 }
 
 button,
 input {
   font: inherit;
+  touch-action: manipulation;
 }
 
 input[type="number"] {

@@ -177,7 +177,7 @@ export function ConfigPanel({
     <div className="relative" ref={rootRef}>
       <button
         type="button"
-        className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-white/15 data-[tour=true]:ring-2 data-[tour=true]:ring-[#1574d4]/80"
+        className="min-h-11 rounded-full px-3.5 py-2.5 hover:bg-white/10 data-[on=true]:bg-white/15 data-[tour=true]:ring-2 data-[tour=true]:ring-[#1574d4]/80 md:min-h-0 md:px-3 md:py-1.5"
         data-on={open}
         data-tour={tourHighlight && !open}
         data-help-target="config-button"

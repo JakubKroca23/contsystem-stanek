@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   DEFAULT_APPEARANCE_ID,
   exhibitHasObjectControls,
@@ -34,6 +34,15 @@ export function ObjectContextMenu({
 }: Props) {
   const hasControls = exhibitHasObjectControls(item.kind);
   const [open, setOpen] = useState<Section>(hasControls ? "controls" : null);
+  const [desktop, setDesktop] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => setDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const left = Math.min(menu.clientX, typeof window !== "undefined" ? window.innerWidth - 300 : menu.clientX);
   const top = Math.min(menu.clientY, typeof window !== "undefined" ? window.innerHeight - 420 : menu.clientY);
@@ -41,16 +50,34 @@ export function ObjectContextMenu({
   const toggle = (section: Section) => setOpen((prev) => (prev === section ? null : section));
 
   return (
-    <div className="fixed inset-0 z-50" onPointerDown={onClose} onContextMenu={(event) => event.preventDefault()}>
+    <div
+      className="fixed inset-0 z-50 bg-black/35 md:bg-transparent"
+      onPointerDown={onClose}
+      onContextMenu={(event) => event.preventDefault()}
+    >
       <div
         role="menu"
-        className="absolute flex max-h-[min(72vh,560px)] w-[280px] flex-col overflow-hidden rounded-xl border border-white/20 bg-[#0c121c]/96 text-sm text-white shadow-2xl backdrop-blur-md"
-        style={{ left, top }}
+        className="absolute inset-x-0 bottom-0 flex max-h-[min(78vh,640px)] w-full flex-col overflow-hidden rounded-t-2xl border border-white/20 bg-[#0c121c]/98 text-base text-white shadow-2xl backdrop-blur-md md:inset-x-auto md:bottom-auto md:max-h-[min(72vh,560px)] md:w-[280px] md:rounded-xl md:text-sm"
+        style={desktop ? { left, top } : undefined}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <div className="shrink-0 border-b border-white/10 px-3 py-2">
-          <div className="truncate text-[13px] font-semibold">{item.name}</div>
-          <div className="text-[10px] text-white/45">{item.detail ?? item.kind}</div>
+        <div className="flex shrink-0 justify-center pt-2 md:hidden" aria-hidden>
+          <span className="h-1 w-10 rounded-full bg-white/25" />
+        </div>
+        <div className="shrink-0 border-b border-white/10 px-4 py-3 md:px-3 md:py-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="truncate text-[15px] font-semibold md:text-[13px]">{item.name}</div>
+              <div className="text-[11px] text-white/45 md:text-[10px]">{item.detail ?? item.kind}</div>
+            </div>
+            <button
+              type="button"
+              className="rounded-lg px-3 py-2 text-sm text-white/70 hover:bg-white/10 md:hidden"
+              onClick={onClose}
+            >
+              Zavřít
+            </button>
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto py-1">
@@ -104,13 +131,13 @@ function Accordion({
         type="button"
         role="menuitem"
         aria-expanded={open}
-        className="flex w-full items-center justify-between px-3 py-2 text-left font-medium hover:bg-white/10"
+        className="flex min-h-12 w-full items-center justify-between px-4 py-3 text-left font-medium hover:bg-white/10 md:min-h-0 md:px-3 md:py-2"
         onClick={onToggle}
       >
         <span>{label}</span>
         <span className="text-[11px] text-white/45">{open ? "▾" : "▸"}</span>
       </button>
-      {open && <div className="space-y-2 px-3 pb-3 pt-0.5">{children}</div>}
+      {open && <div className="space-y-2 px-4 pb-4 pt-0.5 md:px-3 md:pb-3">{children}</div>}
     </div>
   );
 }

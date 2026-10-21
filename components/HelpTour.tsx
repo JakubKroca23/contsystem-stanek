@@ -34,7 +34,7 @@ export function HelpTour({ stepId, onNext, onSkip, onClose }: Props) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded px-1.5 py-0.5 text-[11px] text-white/55 hover:bg-white/10 hover:text-white"
+            className="min-h-10 rounded-lg px-3 py-2 text-[12px] text-white/55 hover:bg-white/10 hover:text-white md:min-h-0 md:px-1.5 md:py-0.5 md:text-[11px]"
           >
             Zavřít
           </button>
@@ -51,7 +51,7 @@ export function HelpTour({ stepId, onNext, onSkip, onClose }: Props) {
             <ul className="mt-2 space-y-1 border-t border-white/10 pt-2">
               {HELP_TOUR_CHEATSHEET.map((row) => (
                 <li key={row.keys} className="flex gap-2 text-[11px]">
-                  <span className="w-[4.5rem] shrink-0 font-semibold text-white/90">{row.keys}</span>
+                  <span className="w-[5.25rem] shrink-0 font-semibold text-white/90">{row.keys}</span>
                   <span className="text-white/55">{row.label}</span>
                 </li>
               ))}
@@ -64,7 +64,7 @@ export function HelpTour({ stepId, onNext, onSkip, onClose }: Props) {
             <button
               type="button"
               onClick={onSkip}
-              className="rounded-lg px-2.5 py-1.5 text-[12px] text-white/55 hover:bg-white/10 hover:text-white"
+              className="min-h-11 rounded-lg px-3 py-2.5 text-[13px] text-white/55 hover:bg-white/10 hover:text-white md:min-h-0 md:px-2.5 md:py-1.5 md:text-[12px]"
             >
               Přeskočit
             </button>
@@ -73,7 +73,7 @@ export function HelpTour({ stepId, onNext, onSkip, onClose }: Props) {
             <button
               type="button"
               onClick={isDone ? onClose : onNext}
-              className="rounded-lg bg-[#1574d4]/80 px-2.5 py-1.5 text-[12px] font-semibold hover:bg-[#1574d4]"
+              className="min-h-11 rounded-lg bg-[#1574d4]/80 px-3.5 py-2.5 text-[13px] font-semibold hover:bg-[#1574d4] md:min-h-0 md:px-2.5 md:py-1.5 md:text-[12px]"
             >
               {isDone ? "Hotovo" : "Další"}
             </button>

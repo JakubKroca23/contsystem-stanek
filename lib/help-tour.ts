@@ -25,8 +25,8 @@ export const HELP_TOUR_STEPS: HelpTourStep[] = [
     index: 1,
     total: HELP_TOUR_ACTION_COUNT,
     title: "Pohled",
-    body: "Tažením levým tlačítkem otáčíš scénu. Kolečkem přibližuješ.",
-    hint: "Objekt se vybere až krátkým kliknutím — ne tažením.",
+    body: "Mobil: 1 prst otáčí, 2 prsty posouvají, štípnutí přibližuje. Počítač: tažení posouvá pohled, kolečko zoom.",
+    hint: "Objekt se vybere až krátkým klepnutím — ne tažením.",
     advance: "next",
   },
   {
@@ -34,8 +34,8 @@ export const HELP_TOUR_STEPS: HelpTourStep[] = [
     index: 2,
     total: HELP_TOUR_ACTION_COUNT,
     title: "Výběr",
-    body: "Krátkým kliknutím na stroj nebo nábytek ho vyber.",
-    hint: "Najetí obkreslí bíle, výběr modře. Můžeš i kliknout v seznamu vlevo.",
+    body: "Krátkým klepnutím na stroj nebo nábytek ho vyber.",
+    hint: "Dlouhý stisk nebo tlačítko Upravit otevře menu. Seznam dole / vlevo taky funguje.",
     advance: "selected",
   },
   {
@@ -43,7 +43,7 @@ export const HELP_TOUR_STEPS: HelpTourStep[] = [
     index: 3,
     total: HELP_TOUR_ACTION_COUNT,
     title: "Posun",
-    body: "Přetáhni vybraný objekt šipkami ve scéně, nebo použij klávesy šipek.",
+    body: "Po výběru přetáhni objekt šipkami ve scéně (nebo šipkami na klávesnici).",
     hint: "Q / E otáčí · G posun · R otáčení.",
     advance: "moved",
   },
@@ -62,16 +62,18 @@ export const HELP_TOUR_STEPS: HelpTourStep[] = [
     index: HELP_TOUR_ACTION_COUNT,
     total: HELP_TOUR_ACTION_COUNT,
     title: "Hotovo",
-    body: "Základní ovládání máš. Klávesy si nech po ruce:",
+    body: "Základní ovládání máš. Dotyk i klávesy:",
   },
 ];
 
 export const HELP_TOUR_CHEATSHEET: { keys: string; label: string }[] = [
+  { keys: "1 prst", label: "otáčení pohledu" },
+  { keys: "2 prsty", label: "posun pohledu" },
+  { keys: "Štípnutí", label: "přiblížení / oddálení" },
   { keys: "Šipky", label: "posun výběru" },
   { keys: "Q / E", label: "otočení" },
   { keys: "G / R", label: "režim posun / otočení" },
   { keys: "H", label: "skrýt / zobrazit seznam" },
-  { keys: "Shift", label: "hrubší krok" },
   { keys: "Esc", label: "zrušit výběr" },
 ];
 

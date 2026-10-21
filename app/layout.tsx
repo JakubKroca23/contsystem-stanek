@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -16,6 +16,16 @@ export const metadata: Metadata = {
   title: "Stánek 05 · CONTSYSTEM · Hala 4C",
   description:
     "3D rozmístění exponátů CONTSYSTEM Group na ploše 5 × 10 m v hale 4C u vstupu do haly 7. Objekty lze posouvat a otáčet.",
+};
+
+/** Pinch zoom patří scéně, ne stránce. */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: "cover",
+  themeColor: "#12151a",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

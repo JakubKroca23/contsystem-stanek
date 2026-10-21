@@ -458,18 +458,6 @@ export default function BoothApp() {
     return () => window.removeEventListener("keydown", onKey);
   }, [readOnly, clearInteraction, nudge]);
 
-  const resetLayout = () => {
-    if (readOnly) return;
-    setItems(DEFAULT_LAYOUT);
-    setBoothShift({ ...DEFAULT_BOOTH_SHIFT });
-    setHidden({});
-    setMachines(defaultMachines());
-    selectForMove("goupil");
-    setContextMenu(null);
-    setInteractionMode("idle");
-    window.setTimeout(() => void pushNow({ replaceAll: true }), 0);
-  };
-
   const boothSelected = selected === BOOTH_GROUP_ID;
   const selectedItem = selected && selected !== BOOTH_GROUP_ID ? items.find((entry) => entry.id === selected) : undefined;
 
@@ -537,8 +525,8 @@ export default function BoothApp() {
       )}
 
       {!readOnly && (
-        <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center px-3">
-          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/20 bg-[#12151a]/55 px-1.5 py-1 text-xs text-[#e8eaed] shadow-xl backdrop-blur-md">
+        <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center px-2 sm:px-3">
+          <div className="pointer-events-auto flex max-w-[100vw] flex-wrap items-center justify-center gap-1 rounded-2xl border border-white/20 bg-[#12151a]/70 px-1.5 py-1.5 text-sm text-[#e8eaed] shadow-xl backdrop-blur-md md:max-w-none md:flex-nowrap md:rounded-full md:py-1 md:text-xs">
             <ConfigPanel
               items={items}
               machines={machines}
@@ -563,7 +551,7 @@ export default function BoothApp() {
               type="button"
               data-on={!!helpTourStep}
               title="Nápověda k ovládání"
-              className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45"
+              className="min-h-11 rounded-full px-3.5 py-2.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45 md:min-h-0 md:px-3 md:py-1.5"
               onClick={() => setHelpTourStep((prev) => (prev ? null : "view"))}
             >
               Nápověda
@@ -571,19 +559,16 @@ export default function BoothApp() {
             <button
               type="button"
               data-on={boothSelected}
-              className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45"
+              className="min-h-11 rounded-full px-3.5 py-2.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45 md:min-h-0 md:px-3 md:py-1.5"
               onClick={() => selectForMove(boothSelected ? null : BOOTH_GROUP_ID)}
             >
               Celá expozice
             </button>
-            <button type="button" className="rounded-full px-3 py-1.5 hover:bg-white/10" onClick={resetLayout}>
-              Obnovit
-            </button>
-            <span className="mx-0.5 h-4 w-px bg-white/20" aria-hidden />
+            <span className="mx-0.5 hidden h-4 w-px bg-white/20 sm:inline-block" aria-hidden />
             <button
               type="button"
               data-on={dimensionsMode === "all"}
-              className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45"
+              className="min-h-11 rounded-full px-3.5 py-2.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45 md:min-h-0 md:px-3 md:py-1.5"
               onClick={() => setDimensionsMode("all")}
               title="Zobrazit kóty všech objektů"
             >
@@ -592,7 +577,7 @@ export default function BoothApp() {
             <button
               type="button"
               data-on={dimensionsMode === "off"}
-              className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45"
+              className="min-h-11 rounded-full px-3.5 py-2.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45 md:min-h-0 md:px-3 md:py-1.5"
               onClick={() => setDimensionsMode((m) => (m === "off" ? "auto" : "off"))}
               title={dimensionsMode === "off" ? "Zapnout kóty (auto při výběru)" : "Skrýt všechny kóty"}
             >
@@ -602,24 +587,44 @@ export default function BoothApp() {
         </div>
       )}
 
+      {selectedItem && !readOnly && !contextMenu ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-24 z-30 flex justify-center px-3 md:hidden">
+          <button
+            type="button"
+            className="pointer-events-auto min-h-12 rounded-full border border-white/25 bg-[#1574d4]/90 px-5 py-3 text-sm font-semibold text-white shadow-xl backdrop-blur-md"
+            onClick={() => {
+              const cx = typeof window !== "undefined" ? window.innerWidth / 2 : 0;
+              const cy = typeof window !== "undefined" ? window.innerHeight - 80 : 0;
+              openContextMenu(selectedItem.id, cx, cy);
+            }}
+          >
+            Upravit · {selectedItem.name}
+          </button>
+        </div>
+      ) : null}
+
       {panelOpen && !readOnly ? (
-        <aside className="absolute inset-x-0 bottom-0 z-20 flex h-auto max-h-[42vh] flex-col overflow-hidden rounded-t-2xl border border-white/20 bg-[#12151a]/45 text-[#e8eaed] shadow-2xl backdrop-blur-md md:inset-x-auto md:bottom-auto md:left-3 md:top-3 md:max-h-[min(92vh,calc(100%-1.5rem))] md:w-[280px] md:rounded-2xl">
+        <aside className="absolute inset-x-0 bottom-0 z-20 flex h-auto max-h-[46vh] flex-col overflow-hidden rounded-t-2xl border border-white/20 bg-[#12151a]/75 text-[#e8eaed] shadow-2xl backdrop-blur-md md:inset-x-auto md:bottom-auto md:left-3 md:top-3 md:max-h-[min(92vh,calc(100%-1.5rem))] md:w-[280px] md:rounded-2xl md:bg-[#12151a]/45">
           <header className="flex shrink-0 items-start justify-between gap-2 border-b border-white/10 px-3 py-3">
             <div>
               <div className="text-[11px] font-semibold tracking-[0.14em] text-[#7eb6f0]">CONTSYSTEM</div>
               <h1 className="text-base font-semibold leading-tight">Stánek 05 · Hala 4C</h1>
             </div>
-            <button type="button" onClick={() => setPanelOpen(false)} className="rounded px-2 py-1 text-xs text-[#d5dbe2] hover:bg-white/10">
+            <button
+              type="button"
+              onClick={() => setPanelOpen(false)}
+              className="min-h-11 rounded-lg px-3 py-2 text-sm text-[#d5dbe2] hover:bg-white/10 md:min-h-0 md:px-2 md:py-1 md:text-xs"
+            >
               Skrýt
             </button>
           </header>
-          <ul className="overflow-y-auto px-2 py-2">
+          <ul className="overflow-y-auto overscroll-contain px-2 py-2">
             <li>
               <button
                 type="button"
                 onClick={() => selectForMove(BOOTH_GROUP_ID)}
                 data-on={boothSelected}
-                className="mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10 data-[on=true]:bg-[#1574d4]/35"
+                className="mb-1 flex min-h-12 w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left hover:bg-white/10 data-[on=true]:bg-[#1574d4]/35 md:min-h-0 md:px-2 md:py-1.5"
               >
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">Celá expozice</span>
                 <span className="shrink-0 text-[10px] text-white/45">skupina</span>
@@ -640,7 +645,7 @@ export default function BoothApp() {
                     data-on={active}
                     data-hover={isHovered && !active}
                     data-locked={isForeignLocked}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10 data-[locked=true]:bg-orange-500/20 data-[locked=true]:text-orange-100 data-[on=true]:bg-[#1574d4]/35 data-[hover=true]:bg-[#ffcc00]/20"
+                    className="flex min-h-12 w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left hover:bg-white/10 data-[locked=true]:bg-orange-500/20 data-[locked=true]:text-orange-100 data-[on=true]:bg-[#1574d4]/35 data-[hover=true]:bg-[#ffcc00]/20 md:min-h-0 md:px-2 md:py-1.5"
                   >
                     <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
                     {isForeignLocked && <span className="shrink-0 text-[10px] text-orange-200">zamčeno</span>}
@@ -651,7 +656,7 @@ export default function BoothApp() {
                         event.stopPropagation();
                         setHidden((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
                       }}
-                      className="shrink-0 text-[11px] text-[#c5ccd3] hover:text-white"
+                      className="min-h-10 shrink-0 rounded px-2 py-2 text-[12px] text-[#c5ccd3] hover:text-white md:min-h-0 md:px-0 md:py-0 md:text-[11px]"
                     >
                       {hidden[item.id] ? "zobrazit" : "skrýt"}
                     </span>
@@ -665,7 +670,7 @@ export default function BoothApp() {
         <button
           type="button"
           onClick={() => setPanelOpen(true)}
-          className="absolute left-3 top-3 z-20 rounded-full border border-white/20 bg-[#12151a]/45 px-3 py-1.5 text-sm text-white shadow-lg backdrop-blur-md hover:bg-[#12151a]/60"
+          className="absolute left-3 top-[4.75rem] z-20 min-h-11 rounded-full border border-white/20 bg-[#12151a]/55 px-4 py-2.5 text-sm text-white shadow-lg backdrop-blur-md hover:bg-[#12151a]/70 md:left-3 md:top-3 md:min-h-0 md:px-3 md:py-1.5"
         >
           Seznam
         </button>
@@ -689,30 +694,48 @@ export default function BoothApp() {
         />
       ) : null}
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3">
-        <div className="max-w-[min(92vw,560px)] rounded-xl border border-white/15 bg-[#12151a]/50 px-3 py-2 text-center text-[11px] leading-relaxed text-white/75 shadow-lg backdrop-blur-md data-[error=true]:border-orange-300/50 data-[error=true]:bg-orange-950/70" data-error={!!statusError}>
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3 pb-[env(safe-area-inset-bottom)]">
+        <div className="max-w-[min(92vw,560px)] rounded-xl border border-white/15 bg-[#12151a]/55 px-3 py-2 text-center text-[11px] leading-relaxed text-white/75 shadow-lg backdrop-blur-md data-[error=true]:border-orange-300/50 data-[error=true]:bg-orange-950/70" data-error={!!statusError}>
           {statusError ? (
             <span className="font-semibold text-orange-100">{statusError}</span>
           ) : readOnly ? (
             <>Scéna se aktualizuje živě · úpravy jsou vypnuté</>
           ) : boothSelected && interactionMode === "move" ? (
             <>
-              <span className="text-white/90">Celá expozice</span> — táhni plochou (levé) / šipkami posuneš celý stánek ·{" "}
-              <span className="text-white/90">Esc</span> = zrušit
+              <span className="md:hidden">
+                <span className="text-white/90">Celá expozice</span> — táhni plochou stánku · Esc = zrušit
+              </span>
+              <span className="hidden md:inline">
+                <span className="text-white/90">Celá expozice</span> — táhni plochou / šipkami posuneš celý stánek ·{" "}
+                <span className="text-white/90">Esc</span> = zrušit
+              </span>
             </>
           ) : interactionMode === "move" ? (
             <>
-              <span className="text-white/90">Táhni</span> = posun ·{" "}
-              <span className="text-white/90">oblouky</span> = otočení ·{" "}
-              <span className="text-white/90">pravý</span> = menu (ovládání) ·{" "}
-              <span className="text-white/90">Esc</span> = zrušit
+              <span className="md:hidden">
+                <span className="text-white/90">Táhni</span> šipkami = posun ·{" "}
+                <span className="text-white/90">Upravit</span> / dlouhý stisk = menu
+              </span>
+              <span className="hidden md:inline">
+                <span className="text-white/90">Táhni</span> = posun ·{" "}
+                <span className="text-white/90">oblouky</span> = otočení ·{" "}
+                <span className="text-white/90">pravý</span> = menu ·{" "}
+                <span className="text-white/90">Esc</span> = zrušit
+              </span>
             </>
           ) : (
             <>
-              <span className="text-white/90">Levé</span> = posun pohledu ·{" "}
-              <span className="text-white/90">kolečko</span> = otáčení ·{" "}
-              <span className="text-white/90">pravý</span> = menu ·{" "}
-              <span className="text-white/90">Esc</span> = zrušit
+              <span className="md:hidden">
+                <span className="text-white/90">1 prst</span> = otáčení ·{" "}
+                <span className="text-white/90">2 prsty</span> = posun ·{" "}
+                <span className="text-white/90">štípnutí</span> = zoom
+              </span>
+              <span className="hidden md:inline">
+                <span className="text-white/90">Levé</span> = posun pohledu ·{" "}
+                <span className="text-white/90">kolečko</span> = zoom ·{" "}
+                <span className="text-white/90">prostřední</span> = otáčení ·{" "}
+                <span className="text-white/90">pravý</span> = menu
+              </span>
             </>
           )}
         </div>

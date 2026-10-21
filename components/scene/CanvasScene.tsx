@@ -89,7 +89,8 @@ function defaultEnvelope(item: Exhibit) {
   return DEFAULT_LAYOUT.find((entry) => entry.id === item.id) ?? item;
 }
 
-const SELECT_CLICK_PX = 10;
+const SELECT_CLICK_PX = 12;
+const LONG_PRESS_MS = 480;
 
 /** Viditelný hover/select rámeček (nezávislý na postprocessing Outline). */
 function ModelAccent({
@@ -359,18 +360,36 @@ function ExhibitNode({
             return;
           }
 
-          // Jinak: krátký klik = výběr; tah = pan kamery (OrbitControls).
+          // Jinak: krátký klik/tap = výběr; tah = kamera; dlouhý stisk (touch) = menu.
           const pointerId = event.pointerId;
+          const isTouch = event.pointerType === "touch";
           const gesture = { x: event.clientX, y: event.clientY, pointerId, moved: false };
           leftClickRef.current = gesture;
+          let longPressTimer: number | null = null;
+          const clearLongPress = () => {
+            if (longPressTimer != null) {
+              window.clearTimeout(longPressTimer);
+              longPressTimer = null;
+            }
+          };
+          if (isTouch && !readOnly) {
+            longPressTimer = window.setTimeout(() => {
+              longPressTimer = null;
+              if (!leftClickRef.current || leftClickRef.current.moved) return;
+              leftClickRef.current.moved = true; // zruší tap-select
+              openMenu(gesture.x, gesture.y);
+            }, LONG_PRESS_MS);
+          }
           const onMove = (ev: PointerEvent) => {
             if (ev.pointerId !== pointerId || !leftClickRef.current) return;
             if (Math.hypot(ev.clientX - gesture.x, ev.clientY - gesture.y) > SELECT_CLICK_PX) {
               leftClickRef.current.moved = true;
+              clearLongPress();
             }
           };
           const onUp = (ev: PointerEvent) => {
             if (ev.pointerId !== pointerId) return;
+            clearLongPress();
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onUp);
@@ -591,9 +610,15 @@ function SceneBody({
         makeDefault
         enableDamping
         enableZoom={false}
+        enablePan
+        enableRotate
         dampingFactor={0.062}
-        rotateSpeed={0.48}
-        panSpeed={0.45}
+        rotateSpeed={0.55}
+        panSpeed={0.55}
+        touches={{
+          ONE: THREE.TOUCH.ROTATE,
+          TWO: THREE.TOUCH.PAN,
+        }}
         maxPolarAngle={Math.PI / 2 - 0.04}
         minDistance={MIN_DISTANCE}
         maxDistance={MAX_DISTANCE}
@@ -671,6 +696,8 @@ export function CanvasScene(props: {
   const onSelectLocked = props.onSelectLocked ?? (() => undefined);
   return (
     <Canvas
+      className="touch-none"
+      style={{ touchAction: "none" }}
       shadows
       dpr={[1, 1.75]}
       camera={{ position: [7.6 + boothShift.x, 4.6, 15.8 + boothShift.z], fov: 38, near: 0.1, far: 120 }}
@@ -679,6 +706,7 @@ export function CanvasScene(props: {
         gl.shadowMap.enabled = true;
         gl.shadowMap.type = THREE.PCFShadowMap;
         const el = gl.domElement;
+        el.style.touchAction = "none";
         el.addEventListener("contextmenu", (event) => event.preventDefault());
         el.addEventListener("auxclick", (event) => {
           if (event.button === 1) event.preventDefault();

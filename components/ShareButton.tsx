@@ -35,7 +35,7 @@ export function ShareButton() {
     <span className="relative inline-flex">
       <button
         type="button"
-        className="rounded-full px-3 py-1.5 hover:bg-white/10 disabled:opacity-50"
+        className="min-h-11 rounded-full px-3.5 py-2.5 hover:bg-white/10 disabled:opacity-50 md:min-h-0 md:px-3 md:py-1.5"
         disabled={busy}
         onClick={() => void share()}
         title="Sdílet scénu jen pro prohlížení"
