@@ -24,7 +24,14 @@ import { readViewTokenFromLocation } from "@/lib/share";
 import { useLiveScene } from "@/hooks/useLiveScene";
 import { CanvasScene, type GizmoMode } from "./scene/CanvasScene";
 import type { RemotePoseTarget } from "./scene/RemotePoseLerp";
+import {
+  advanceHelpTour,
+  nextHelpTourStep,
+  type HelpTourAdvance,
+  type HelpTourStepId,
+} from "@/lib/help-tour";
 import { ConfigPanel } from "./ConfigPanel";
+import { HelpTour } from "./HelpTour";
 import { ShareButton } from "./ShareButton";
 import { ObjectContextMenu } from "./ObjectContextMenu";
 
@@ -109,6 +116,9 @@ export default function BoothApp() {
   const [machines, setMachines] = useState<Record<string, MachinePose>>(defaultMachines);
   const [viewError, setViewError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [helpTourStep, setHelpTourStep] = useState<HelpTourStepId | null>(null);
+  const [configOpen, setConfigOpen] = useState(false);
+  const helpTourStepRef = useRef<HelpTourStepId | null>(null);
 
   const itemsRef = useRef(items);
   const machinesRef = useRef(machines);
@@ -120,7 +130,12 @@ export default function BoothApp() {
     machinesRef.current = machines;
     boothShiftRef.current = boothShift;
     selectedRef.current = selected;
+    helpTourStepRef.current = helpTourStep;
   });
+
+  const notifyHelpTour = useCallback((event: HelpTourAdvance) => {
+    setHelpTourStep((current) => advanceHelpTour(current, event));
+  }, []);
 
   const getSnapshot = useCallback(
     () => ({
@@ -259,9 +274,10 @@ export default function BoothApp() {
       if (!ok) return false;
       setContextMenu(null);
       setInteractionMode(id ? "move" : "idle");
+      if (id) notifyHelpTour("selected");
       return true;
     },
-    [selectItem],
+    [notifyHelpTour, selectItem],
   );
 
   const openContextMenu = useCallback(
@@ -323,6 +339,7 @@ export default function BoothApp() {
       boothShiftRef.current = next;
       setBoothShift(next);
       scheduleCommit();
+      if (dx !== 0 || dz !== 0 || dRot !== 0) notifyHelpTour("moved");
       return;
     }
     if (lockedByOther(selected)) {
@@ -338,12 +355,13 @@ export default function BoothApp() {
     // Live: jen cíl po zastavení + commit (ne stream FPS). Lokálně max 1× / frame.
     sendPose({ itemId: selected, x: next.x, z: next.z, rot: next.rot, machine: machinesRef.current[selected] });
     scheduleCommit();
+    if (dx !== 0 || dz !== 0 || dRot !== 0) notifyHelpTour("moved");
     if (nudgeRaf.current != null) return;
     nudgeRaf.current = window.requestAnimationFrame(() => {
       nudgeRaf.current = null;
       setItems(itemsRef.current);
     });
-  }, [lockedByOther, readOnly, scheduleCommit, selected, sendPose]);
+  }, [lockedByOther, notifyHelpTour, readOnly, scheduleCommit, selected, sendPose]);
 
   const setPose = useCallback((id: string, patch: Partial<MachinePose>) => {
     if (readOnly) return;
@@ -361,10 +379,21 @@ export default function BoothApp() {
   }, [lockedByOther, readOnly, scheduleCommit, sendPose]);
 
   useEffect(() => {
+    if (helpTourStep === "save") setConfigOpen(true);
+  }, [helpTourStep]);
+
+  useEffect(() => {
     if (readOnly) return;
     const onKey = (event: KeyboardEvent) => {
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      if (event.key === "Escape" && helpTourStepRef.current) {
+        event.preventDefault();
+        setHelpTourStep(null);
+        return;
+      }
+
       const step = event.shiftKey ? 0.25 : 0.05;
       const turn = event.shiftKey ? 15 : 5;
       const id = selectedRef.current;
@@ -513,6 +542,10 @@ export default function BoothApp() {
             <ConfigPanel
               items={items}
               machines={machines}
+              open={configOpen}
+              onOpenChange={setConfigOpen}
+              tourHighlight={helpTourStep === "save"}
+              onSaved={() => notifyHelpTour("saved")}
               onLoad={({ items: nextItems, machines: nextMachines }) => {
                 setItems(nextItems);
                 setMachines({
@@ -526,6 +559,15 @@ export default function BoothApp() {
               }}
             />
             <ShareButton />
+            <button
+              type="button"
+              data-on={!!helpTourStep}
+              title="Nápověda k ovládání"
+              className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45"
+              onClick={() => setHelpTourStep((prev) => (prev ? null : "view"))}
+            >
+              Nápověda
+            </button>
             <button
               type="button"
               data-on={boothSelected}
@@ -627,6 +669,24 @@ export default function BoothApp() {
         >
           Seznam
         </button>
+      ) : null}
+
+      {helpTourStep && !readOnly ? (
+        <HelpTour
+          stepId={helpTourStep}
+          onNext={() => {
+            if (helpTourStep === "view") notifyHelpTour("next");
+            else {
+              const next = nextHelpTourStep(helpTourStep);
+              if (next) setHelpTourStep(next);
+            }
+          }}
+          onSkip={() => {
+            const next = nextHelpTourStep(helpTourStep);
+            setHelpTourStep(next ?? "done");
+          }}
+          onClose={() => setHelpTourStep(null)}
+        />
       ) : null}
 
       <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3">

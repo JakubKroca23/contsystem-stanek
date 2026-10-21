@@ -9,6 +9,11 @@ type Props = {
   items: Exhibit[];
   machines: Record<string, MachinePose>;
   onLoad: (payload: { items: Exhibit[]; machines: Record<string, MachinePose> }) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onSaved?: () => void;
+  /** Zvýrazní název + Uložit (krok nápovědy). */
+  tourHighlight?: boolean;
 };
 
 function formatWhen(iso: string) {
@@ -25,9 +30,23 @@ function formatWhen(iso: string) {
   }
 }
 
-export function ConfigPanel({ items, machines, onLoad }: Props) {
+export function ConfigPanel({
+  items,
+  machines,
+  onLoad,
+  open: openProp,
+  onOpenChange,
+  onSaved,
+  tourHighlight = false,
+}: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = openProp ?? internalOpen;
+  const setOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const value = typeof next === "function" ? next(open) : next;
+    onOpenChange?.(value);
+    if (openProp === undefined) setInternalOpen(value);
+  };
   const [configs, setConfigs] = useState<BoothConfigSummary[]>([]);
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
@@ -81,6 +100,7 @@ export function ConfigPanel({ items, machines, onLoad }: Props) {
       setNote("");
       setStatus("Konfigurace uložena");
       await refresh();
+      onSaved?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Uložení selhalo");
     } finally {
@@ -104,6 +124,7 @@ export function ConfigPanel({ items, machines, onLoad }: Props) {
       if (!res.ok) throw new Error(data.error || "Přepis selhal");
       setStatus(`Přepsáno: ${currentName}`);
       await refresh();
+      onSaved?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Přepis selhal");
     } finally {
@@ -156,8 +177,10 @@ export function ConfigPanel({ items, machines, onLoad }: Props) {
     <div className="relative" ref={rootRef}>
       <button
         type="button"
-        className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-white/15"
+        className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-white/15 data-[tour=true]:ring-2 data-[tour=true]:ring-[#1574d4]/80"
         data-on={open}
+        data-tour={tourHighlight && !open}
+        data-help-target="config-button"
         onClick={() => setOpen((v) => !v)}
       >
         Konfigurace
@@ -165,16 +188,18 @@ export function ConfigPanel({ items, machines, onLoad }: Props) {
 
       {open && (
         <div
-          className="absolute left-1/2 top-full z-40 mt-2 w-[min(92vw,320px)] -translate-x-1/2 rounded-xl border border-white/20 bg-[#0c121c]/96 p-3 text-left text-[#e8eaed] shadow-2xl backdrop-blur-md"
+          className="absolute left-1/2 top-full z-40 mt-2 w-[min(92vw,320px)] -translate-x-1/2 rounded-xl border border-white/20 bg-[#0c121c]/96 p-3 text-left text-[#e8eaed] shadow-2xl backdrop-blur-md data-[tour=true]:ring-2 data-[tour=true]:ring-[#1574d4]/70"
+          data-tour={tourHighlight}
           onPointerDown={(event) => event.stopPropagation()}
         >
           <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-300/90">Uložené stánky</div>
           <p className="mt-1 text-[11px] text-white/55">Veřejné — kdokoli může uložit, přepsat i smazat.</p>
 
-          <label className="mt-3 block text-[12px]">
+          <label className="mt-3 block text-[12px]" data-help-target="config-name">
             Název
             <input
-              className="mt-1 w-full rounded-lg border border-white/15 bg-black/30 px-2 py-1.5 text-[13px] outline-none focus:border-sky-400/50"
+              className="mt-1 w-full rounded-lg border border-white/15 bg-black/30 px-2 py-1.5 text-[13px] outline-none focus:border-sky-400/50 data-[tour=true]:border-[#1574d4] data-[tour=true]:ring-2 data-[tour=true]:ring-[#1574d4]/50"
+              data-tour={tourHighlight}
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder="např. Domácí návrh A"
@@ -194,8 +219,10 @@ export function ConfigPanel({ items, machines, onLoad }: Props) {
           <button
             type="button"
             disabled={busy || !name.trim()}
+            data-help-target="config-save"
+            data-tour={tourHighlight}
             onClick={() => void saveNew()}
-            className="mt-2 w-full rounded-lg bg-[#1574d4]/80 px-2 py-2 text-[13px] font-semibold hover:bg-[#1574d4] disabled:opacity-40"
+            className="mt-2 w-full rounded-lg bg-[#1574d4]/80 px-2 py-2 text-[13px] font-semibold hover:bg-[#1574d4] disabled:opacity-40 data-[tour=true]:ring-2 data-[tour=true]:ring-sky-300/80"
           >
             Uložit novou
           </button>
