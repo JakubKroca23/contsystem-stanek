@@ -9,6 +9,7 @@ import {
   DEFAULT_MACHINE,
   STORAGE_KEY,
   STORAGE_KEY_LEGACY,
+  exhibitHasObjectControls,
   isExhibit,
   mergeMachinePose,
   normDeg,
@@ -27,6 +28,8 @@ import { ShareButton } from "./ShareButton";
 import { ObjectContextMenu } from "./ObjectContextMenu";
 import { ObjectDimensionsPanel } from "./ObjectDimensionsPanel";
 import { ObjectAppearancePanel } from "./ObjectAppearancePanel";
+
+const LOCK_DENIED_MESSAGE = "Upravuje někdo jiný";
 
 type SavedState = {
   items: Exhibit[];
@@ -103,25 +106,7 @@ export default function BoothApp() {
   const [hovered, setHovered] = useState<string | null>(null);
   const [machines, setMachines] = useState<Record<string, MachinePose>>(defaultMachines);
   const [viewError, setViewError] = useState<string | null>(null);
-
-  const clearInteraction = useCallback(() => {
-    setSelected(null);
-    setContextMenu(null);
-    setInteractionMode("idle");
-  }, []);
-
-  const selectOnly = useCallback((id: string | null) => {
-    setSelected(id);
-    setContextMenu(null);
-    setInteractionMode("idle");
-  }, []);
-
-  const openContextMenu = useCallback((id: string, clientX: number, clientY: number) => {
-    if (readOnly) return;
-    setSelected(id);
-    setContextMenu({ id, clientX, clientY });
-    setInteractionMode("idle");
-  }, [readOnly]);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   const updateItem = useCallback((id: string, patch: Partial<Exhibit>) => {
     if (readOnly) return;
@@ -164,13 +149,140 @@ export default function BoothApp() {
     [],
   );
 
-  const { schedulePush, pushNow } = useLiveScene({
+  const applyRemotePose = useCallback((pose: { itemId: string; x: number; z: number; rot?: number; machine?: unknown }) => {
+    setItems((prev) =>
+      prev.map((entry) =>
+        entry.id === pose.itemId
+          ? { ...entry, x: round2(pose.x), z: round2(pose.z), rot: typeof pose.rot === "number" ? normDeg(pose.rot) : entry.rot }
+          : entry,
+      ),
+    );
+    if (pose.machine && typeof pose.machine === "object") {
+      setMachines((prev) => ({
+        ...prev,
+        [pose.itemId]: mergeMachinePose(pose.machine as Partial<MachinePose>),
+      }));
+    }
+  }, []);
+
+  const handleLockDenied = useCallback((itemId: string | undefined, message: string) => {
+    setStatusError(message || LOCK_DENIED_MESSAGE);
+    if (itemId && selectedRef.current === itemId) {
+      setSelected(null);
+      setContextMenu(null);
+      setInteractionMode("idle");
+    }
+  }, []);
+
+  const {
+    scheduleCommit,
+    pushNow,
+    requestLock,
+    releaseLock,
+    sendPose,
+    locks,
+    clientId,
+    statusError: liveStatusError,
+  } = useLiveScene({
     enabled: true,
     readOnly,
     viewToken,
     getSnapshot,
     applyRemote,
+    onPose: applyRemotePose,
+    onLockDenied: handleLockDenied,
   });
+
+  const lockedByOther = useCallback(
+    (id: string) => Boolean(locks[id] && locks[id].clientId !== clientId),
+    [clientId, locks],
+  );
+
+  const foreignLocks = useMemo(() => {
+    const foreign: Record<string, true> = {};
+    for (const [id, lock] of Object.entries(locks)) {
+      if (lock.clientId !== clientId) foreign[id] = true;
+    }
+    return foreign;
+  }, [clientId, locks]);
+
+  const selectItem = useCallback(
+    async (id: string | null) => {
+      if (readOnly) return false;
+      if (id && lockedByOther(id)) {
+        setStatusError(LOCK_DENIED_MESSAGE);
+        return false;
+      }
+
+      const previous = selectedRef.current;
+      if (previous && previous !== id) releaseLock(previous);
+      if (id) {
+        const ok = await requestLock(id);
+        if (!ok) {
+          setStatusError(LOCK_DENIED_MESSAGE);
+          return false;
+        }
+      }
+
+      setStatusError(null);
+      setSelected(id);
+      return true;
+    },
+    [lockedByOther, readOnly, releaseLock, requestLock],
+  );
+
+  const clearInteraction = useCallback(() => {
+    void selectItem(null);
+    setContextMenu(null);
+    setInteractionMode("idle");
+  }, [selectItem]);
+
+  const selectForMove = useCallback(
+    (id: string | null) => {
+      void (async () => {
+        const ok = await selectItem(id);
+        if (!ok) return;
+        setContextMenu(null);
+        setInteractionMode(id ? "move" : "idle");
+      })();
+    },
+    [selectItem],
+  );
+
+  const openContextMenu = useCallback(
+    (id: string, clientX: number, clientY: number) => {
+      if (readOnly || id === BOOTH_GROUP_ID) return;
+      void (async () => {
+        const ok = await selectItem(id);
+        if (!ok) return;
+        setContextMenu({ id, clientX, clientY });
+      })();
+    },
+    [readOnly, selectItem],
+  );
+
+  const showLockDenied = useCallback(() => {
+    setStatusError(LOCK_DENIED_MESSAGE);
+  }, []);
+
+  useEffect(() => {
+    if (!liveStatusError) return;
+    setStatusError(liveStatusError);
+  }, [liveStatusError]);
+
+  useEffect(() => {
+    if (!statusError) return;
+    const timer = window.setTimeout(() => setStatusError(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [statusError]);
+
+  useEffect(
+    () => () => {
+      const id = selectedRef.current;
+      if (id) releaseLock(id);
+    },
+    [releaseLock],
+  );
 
   useEffect(() => {
     if (readOnly) return;
@@ -180,8 +292,8 @@ export default function BoothApp() {
 
   useEffect(() => {
     if (readOnly) return;
-    schedulePush();
-  }, [items, machines, boothShift, readOnly, schedulePush]);
+    scheduleCommit();
+  }, [items, machines, boothShift, readOnly, scheduleCommit]);
 
   useEffect(() => {
     if (!viewToken) return;
@@ -197,25 +309,40 @@ export default function BoothApp() {
     })();
   }, [viewToken]);
 
-  const nudge = (dx: number, dz: number, dRot: number) => {
+  const nudge = useCallback((dx: number, dz: number, dRot: number) => {
     if (readOnly || !selected) return;
     if (selected === BOOTH_GROUP_ID) {
-      setBoothShift((prev) => ({ x: round2(prev.x + dx), z: round2(prev.z + dz) }));
+      const next = { x: round2(boothShiftRef.current.x + dx), z: round2(boothShiftRef.current.z + dz) };
+      boothShiftRef.current = next;
+      setBoothShift(next);
       return;
     }
-    setItems((prev) =>
-      prev.map((entry) =>
-        entry.id === selected
-          ? { ...entry, x: round2(entry.x + dx), z: round2(entry.z + dz), rot: normDeg(entry.rot + dRot) }
-          : entry,
-      ),
-    );
-  };
+    if (lockedByOther(selected)) {
+      setStatusError(LOCK_DENIED_MESSAGE);
+      return;
+    }
+    const item = itemsRef.current.find((entry) => entry.id === selected);
+    if (!item) return;
+    const next = { ...item, x: round2(item.x + dx), z: round2(item.z + dz), rot: normDeg(item.rot + dRot) };
+    const nextItems = itemsRef.current.map((entry) => (entry.id === selected ? next : entry));
+    itemsRef.current = nextItems;
+    setItems(nextItems);
+    sendPose({ itemId: selected, x: next.x, z: next.z, rot: next.rot, machine: machinesRef.current[selected] });
+  }, [lockedByOther, readOnly, selected, sendPose]);
 
-  const setPose = (id: string, patch: Partial<MachinePose>) => {
+  const setPose = useCallback((id: string, patch: Partial<MachinePose>) => {
     if (readOnly) return;
-    setMachines((prev) => ({ ...prev, [id]: mergeMachinePose({ ...(prev[id] ?? DEFAULT_MACHINE), ...patch }) }));
-  };
+    if (lockedByOther(id)) {
+      setStatusError(LOCK_DENIED_MESSAGE);
+      return;
+    }
+    const nextMachine = mergeMachinePose({ ...(machinesRef.current[id] ?? DEFAULT_MACHINE), ...patch });
+    const nextMachines = { ...machinesRef.current, [id]: nextMachine };
+    machinesRef.current = nextMachines;
+    setMachines(nextMachines);
+    const item = itemsRef.current.find((entry) => entry.id === id);
+    if (item) sendPose({ itemId: id, x: item.x, z: item.z, rot: item.rot, machine: nextMachine });
+  }, [lockedByOther, readOnly, sendPose]);
 
   useEffect(() => {
     if (readOnly) return;
@@ -228,21 +355,18 @@ export default function BoothApp() {
       if (!id) return;
 
       if (id === BOOTH_GROUP_ID) {
-        const moveBooth = (dx: number, dz: number) => {
-          setBoothShift((prev) => ({ x: round2(prev.x + dx), z: round2(prev.z + dz) }));
-        };
         if (event.key === "ArrowLeft") {
           event.preventDefault();
-          moveBooth(-step, 0);
+          nudge(-step, 0, 0);
         } else if (event.key === "ArrowRight") {
           event.preventDefault();
-          moveBooth(step, 0);
+          nudge(step, 0, 0);
         } else if (event.key === "ArrowUp") {
           event.preventDefault();
-          moveBooth(0, -step);
+          nudge(0, -step, 0);
         } else if (event.key === "ArrowDown") {
           event.preventDefault();
-          moveBooth(0, step);
+          nudge(0, step, 0);
         } else if (event.key === "Escape") {
           clearInteraction();
         } else if (event.key === "g" || event.key === "G") {
@@ -255,33 +379,22 @@ export default function BoothApp() {
         return;
       }
 
-      const item = itemsRef.current.find((entry) => entry.id === id);
-      const move = (dx: number, dz: number, dRot: number) => {
-        if (!item) return;
-        setItems((prev) =>
-          prev.map((entry) =>
-            entry.id === item.id
-              ? { ...entry, x: round2(entry.x + dx), z: round2(entry.z + dz), rot: normDeg(entry.rot + dRot) }
-              : entry,
-          ),
-        );
-      };
       if (event.key === "ArrowLeft") {
         event.preventDefault();
-        move(-step, 0, 0);
+        nudge(-step, 0, 0);
       } else if (event.key === "ArrowRight") {
         event.preventDefault();
-        move(step, 0, 0);
+        nudge(step, 0, 0);
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
-        move(0, -step, 0);
+        nudge(0, -step, 0);
       } else if (event.key === "ArrowDown") {
         event.preventDefault();
-        move(0, step, 0);
+        nudge(0, step, 0);
       } else if (event.key === "q" || event.key === "Q") {
-        move(0, 0, -turn);
+        nudge(0, 0, -turn);
       } else if (event.key === "e" || event.key === "E") {
-        move(0, 0, turn);
+        nudge(0, 0, turn);
       } else if (event.key === "Escape") {
         clearInteraction();
       } else if (event.key === "g" || event.key === "G") {
@@ -298,7 +411,7 @@ export default function BoothApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readOnly, clearInteraction]);
+  }, [readOnly, clearInteraction, nudge]);
 
   const resetLayout = () => {
     if (readOnly) return;
@@ -306,7 +419,7 @@ export default function BoothApp() {
     setBoothShift({ ...DEFAULT_BOOTH_SHIFT });
     setHidden({});
     setMachines(defaultMachines());
-    setSelected("goupil");
+    selectForMove("goupil");
     setContextMenu(null);
     setInteractionMode("idle");
     window.setTimeout(() => void pushNow(), 0);
@@ -341,38 +454,46 @@ export default function BoothApp() {
           readOnly={readOnly}
           interactionMode={interactionMode}
           onSelect={clearInteraction}
+          onSelectObject={selectForMove}
+          onSelectLocked={showLockDenied}
           onHover={setHovered}
           onContextMenu={openContextMenu}
           onMode={setMode}
           onNudge={nudge}
           onPose={setPose}
+          foreignLocks={foreignLocks}
         />
       </div>
 
-      {!readOnly && contextMenu && (
-        <ObjectContextMenu
-          menu={contextMenu}
-          onMove={() => {
-            setInteractionMode("move");
-            setContextMenu(null);
-          }}
-          onDimensions={() => {
-            setInteractionMode("dimensions");
-            setContextMenu(null);
-          }}
-          onAppearance={() => {
-            setInteractionMode("appearance");
-            setContextMenu(null);
-          }}
-          onClose={() => setContextMenu(null)}
-        />
-      )}
+      {!readOnly && contextMenu && contextMenu.id !== BOOTH_GROUP_ID && (() => {
+        const menuItem = items.find((entry) => entry.id === contextMenu.id);
+        if (!menuItem) return null;
+        return (
+          <ObjectContextMenu
+            menu={contextMenu}
+            hasControls={exhibitHasObjectControls(menuItem.kind)}
+            onControls={() => {
+              setInteractionMode("controls");
+              setContextMenu(null);
+            }}
+            onDimensions={() => {
+              setInteractionMode("dimensions");
+              setContextMenu(null);
+            }}
+            onAppearance={() => {
+              setInteractionMode("appearance");
+              setContextMenu(null);
+            }}
+            onClose={() => setContextMenu(null)}
+          />
+        );
+      })()}
 
       {!readOnly && interactionMode === "dimensions" && selectedItem && (
         <ObjectDimensionsPanel
           item={selectedItem}
           onChange={(patch) => updateItem(selectedItem.id, patch)}
-          onClose={() => setInteractionMode("idle")}
+          onClose={() => setInteractionMode("move")}
         />
       )}
 
@@ -380,7 +501,7 @@ export default function BoothApp() {
         <ObjectAppearancePanel
           item={selectedItem}
           onChange={(appearanceId) => updateItem(selectedItem.id, { appearanceId })}
-          onClose={() => setInteractionMode("idle")}
+          onClose={() => setInteractionMode("move")}
         />
       )}
 
@@ -406,7 +527,7 @@ export default function BoothApp() {
                   foton: mergeMachinePose(nextMachines.foton),
                   counter: mergeMachinePose(nextMachines.counter),
                 });
-                selectOnly(null);
+                selectForMove(null);
                 window.setTimeout(() => void pushNow(), 0);
               }}
             />
@@ -415,7 +536,7 @@ export default function BoothApp() {
               type="button"
               data-on={boothSelected}
               className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45"
-              onClick={() => selectOnly(boothSelected ? null : BOOTH_GROUP_ID)}
+              onClick={() => selectForMove(boothSelected ? null : BOOTH_GROUP_ID)}
             >
               Celá expozice
             </button>
@@ -441,7 +562,7 @@ export default function BoothApp() {
             <li>
               <button
                 type="button"
-                onClick={() => selectOnly(BOOTH_GROUP_ID)}
+                onClick={() => selectForMove(BOOTH_GROUP_ID)}
                 data-on={boothSelected}
                 className="mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10 data-[on=true]:bg-[#1574d4]/35"
               >
@@ -452,18 +573,22 @@ export default function BoothApp() {
             {items.map((item) => {
               const active = item.id === selected;
               const isHovered = item.id === hovered;
+              const isForeignLocked = !!foreignLocks[item.id];
               return (
                 <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => selectOnly(item.id)}
+                    onClick={() => selectForMove(item.id)}
                     onPointerEnter={() => setHovered(item.id)}
                     onPointerLeave={() => setHovered(null)}
+                    title={isForeignLocked ? LOCK_DENIED_MESSAGE : undefined}
                     data-on={active}
                     data-hover={isHovered && !active}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10 data-[on=true]:bg-[#1574d4]/35 data-[hover=true]:bg-[#ffcc00]/20"
+                    data-locked={isForeignLocked}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10 data-[locked=true]:bg-orange-500/20 data-[locked=true]:text-orange-100 data-[on=true]:bg-[#1574d4]/35 data-[hover=true]:bg-[#ffcc00]/20"
                   >
                     <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
+                    {isForeignLocked && <span className="shrink-0 text-[10px] text-orange-200">zamčeno</span>}
                     <span
                       role="checkbox"
                       aria-checked={!hidden[item.id]}
@@ -492,26 +617,35 @@ export default function BoothApp() {
       ) : null}
 
       <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3">
-        <div className="max-w-[min(92vw,560px)] rounded-xl border border-white/15 bg-[#12151a]/50 px-3 py-2 text-center text-[11px] leading-relaxed text-white/75 shadow-lg backdrop-blur-md">
-          {readOnly ? (
+        <div className="max-w-[min(92vw,560px)] rounded-xl border border-white/15 bg-[#12151a]/50 px-3 py-2 text-center text-[11px] leading-relaxed text-white/75 shadow-lg backdrop-blur-md data-[error=true]:border-orange-300/50 data-[error=true]:bg-orange-950/70" data-error={!!statusError}>
+          {statusError ? (
+            <span className="font-semibold text-orange-100">{statusError}</span>
+          ) : readOnly ? (
             <>Scéna se aktualizuje živě · úpravy jsou vypnuté</>
           ) : boothSelected && interactionMode === "move" ? (
             <>
-              <span className="text-white/90">Celá expozice</span> — táhni plochou / šipkami posuneš celý stánek ·{" "}
+              <span className="text-white/90">Celá expozice</span> — táhni plochou (levé) / šipkami posuneš celý stánek ·{" "}
+              <span className="text-white/90">Esc</span> = zrušit
+            </>
+          ) : interactionMode === "controls" ? (
+            <>
+              <span className="text-white/90">Ovládání</span> objektu ·{" "}
               <span className="text-white/90">Esc</span> = zrušit
             </>
           ) : interactionMode === "move" ? (
             <>
-              <span className="text-white/90">Táhni</span> objektem = posun ·{" "}
-              <span className="text-white/90">oblouky</span> = otočení ·{" "}
-              <span className="text-white/90">šipky / Q E</span> = jemný pohyb ·{" "}
+              <span className="text-white/90">Oblouky</span> = otočení ·{" "}
+              <span className="text-white/90">šipky / Q E</span> = jemný posun ·{" "}
+              <span className="text-white/90">kolečko</span> = posun kamery ·{" "}
+              <span className="text-white/90">pravý</span> = menu ·{" "}
               <span className="text-white/90">Esc</span> = zrušit
             </>
           ) : (
             <>
-              <span className="text-white/90">Pravý klik</span> = menu (přesunout / rozměry / vzhled) ·{" "}
-              <span className="text-white/90">levé</span> = posun kamery ·{" "}
-              <span className="text-white/90">kolečko</span> = otáčení · scroll = zoom ·{" "}
+              <span className="text-white/90">Levé</span> = otáčení kamery ·{" "}
+              <span className="text-white/90">kolečko</span> (táhni) = posun pohledu ·{" "}
+              <span className="text-white/90">scroll</span> = zoom ·{" "}
+              <span className="text-white/90">pravý</span> = menu ·{" "}
               <span className="text-white/90">Esc</span> = zrušit
             </>
           )}

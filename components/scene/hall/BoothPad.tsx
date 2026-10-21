@@ -10,12 +10,12 @@ import { beginSceneDrag, endSceneDrag } from "../scene-drag";
 export function BoothPad({
   selected,
   interactionMode,
-  onContextMenu,
+  onSelect,
   onNudge,
 }: {
   selected?: boolean;
   interactionMode?: InteractionMode;
-  onContextMenu?: (clientX: number, clientY: number) => void;
+  onSelect?: () => void;
   onNudge?: (dx: number, dz: number) => void;
 }) {
   const grid = useMemo(() => {
@@ -47,7 +47,8 @@ export function BoothPad({
   const selectedRef = useRef(!!selected);
   const right = useRef(new THREE.Vector3());
   const look = useRef(new THREE.Vector3());
-  const canMove = interactionMode === "move" && !!selected && !!onNudge;
+  const canDrag =
+    !!onNudge && interactionMode !== "dimensions" && interactionMode !== "appearance" && interactionMode !== "controls";
 
   useEffect(() => {
     onNudgeRef.current = onNudge;
@@ -77,7 +78,46 @@ export function BoothPad({
     );
   };
 
-  const interactive = !!(onContextMenu || onNudge);
+  const interactive = !!(onSelect || onNudge);
+
+  const startDrag = (event: ThreeEvent<PointerEvent>) => {
+    if (!canDrag || drag.current) return;
+    const pointerId = event.pointerId;
+    drag.current = { x: event.clientX, y: event.clientY, moved: false, pointerId };
+    beginSceneDrag();
+    setOrbit(false);
+    document.body.style.cursor = "grabbing";
+
+    const onMove = (ev: PointerEvent) => {
+      const state = drag.current;
+      if (!state || ev.pointerId !== pointerId) return;
+      const dx = ev.clientX - state.x;
+      const dy = ev.clientY - state.y;
+      if (!state.moved && Math.hypot(dx, dy) < 4) return;
+      state.moved = true;
+      state.x = ev.clientX;
+      state.y = ev.clientY;
+      applyDrag(dx, dy);
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      stopDragRef.current = null;
+      drag.current = null;
+      endSceneDrag();
+      setOrbit(true);
+      document.body.style.cursor = selectedRef.current ? "grab" : "";
+    };
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      end();
+    };
+    stopDragRef.current = end;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
 
   return (
     <group>
@@ -86,70 +126,42 @@ export function BoothPad({
         position={[BOOTH_W / 2, 0.005, BOOTH_D / 2]}
         receiveShadow
         material={mat.stand}
-        onContextMenu={
-          interactive && onContextMenu
-            ? (event: ThreeEvent<MouseEvent>) => {
-                event.stopPropagation();
-                event.nativeEvent.preventDefault();
-                onContextMenu(event.clientX, event.clientY);
-              }
-            : undefined
-        }
         onPointerDown={
           interactive
             ? (event: ThreeEvent<PointerEvent>) => {
-                if (event.button === 2) {
-                  if (!onContextMenu) return;
-                  event.stopPropagation();
-                  event.nativeEvent.preventDefault();
-                  onContextMenu(event.clientX, event.clientY);
+                if (event.button === 0) {
+                  const pointerId = event.pointerId;
+                  const startX = event.clientX;
+                  const startY = event.clientY;
+                  let moved = false;
+                  const onMove = (ev: PointerEvent) => {
+                    if (ev.pointerId !== pointerId) return;
+                    if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) moved = true;
+                  };
+                  const onUp = (ev: PointerEvent) => {
+                    if (ev.pointerId !== pointerId) return;
+                    window.removeEventListener("pointermove", onMove);
+                    window.removeEventListener("pointerup", onUp);
+                    window.removeEventListener("pointercancel", onUp);
+                    if (!moved) onSelect?.();
+                  };
+                  window.addEventListener("pointermove", onMove);
+                  window.addEventListener("pointerup", onUp);
+                  window.addEventListener("pointercancel", onUp);
                   return;
                 }
-                if (event.button !== 0 || !canMove) return;
+                if (event.button !== 1) return;
                 event.stopPropagation();
-                if (drag.current) return;
-                const pointerId = event.pointerId;
-                drag.current = { x: event.clientX, y: event.clientY, moved: false, pointerId };
-                beginSceneDrag();
-                setOrbit(false);
-                document.body.style.cursor = "grabbing";
-
-                const onMove = (ev: PointerEvent) => {
-                  const state = drag.current;
-                  if (!state || ev.pointerId !== pointerId) return;
-                  const dx = ev.clientX - state.x;
-                  const dy = ev.clientY - state.y;
-                  if (!state.moved && Math.hypot(dx, dy) < 4) return;
-                  state.moved = true;
-                  state.x = ev.clientX;
-                  state.y = ev.clientY;
-                  applyDrag(dx, dy);
-                };
-                const end = () => {
-                  window.removeEventListener("pointermove", onMove);
-                  window.removeEventListener("pointerup", onUp);
-                  window.removeEventListener("pointercancel", onUp);
-                  stopDragRef.current = null;
-                  drag.current = null;
-                  endSceneDrag();
-                  setOrbit(true);
-                  document.body.style.cursor = selectedRef.current ? "grab" : "";
-                };
-                const onUp = (ev: PointerEvent) => {
-                  if (ev.pointerId !== pointerId) return;
-                  end();
-                };
-                stopDragRef.current = end;
-                window.addEventListener("pointermove", onMove);
-                window.addEventListener("pointerup", onUp);
-                window.addEventListener("pointercancel", onUp);
+                event.nativeEvent.preventDefault();
+                onSelect?.();
+                startDrag(event);
               }
             : undefined
         }
         onPointerOver={
           interactive
             ? () => {
-                document.body.style.cursor = canMove ? "grab" : "pointer";
+                document.body.style.cursor = canDrag ? "grab" : "pointer";
               }
             : undefined
         }

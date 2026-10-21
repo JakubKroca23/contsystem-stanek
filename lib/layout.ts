@@ -35,7 +35,12 @@ export type Exhibit = {
   figureOutfit?: 0 | 1 | 2 | 3 | 4;
 };
 
-export type InteractionMode = "idle" | "move" | "dimensions" | "appearance";
+export type InteractionMode = "idle" | "move" | "dimensions" | "appearance" | "controls";
+
+/** Objekty s vlastním ovládacím panelem (vozidla, pult, …). */
+export function exhibitHasObjectControls(kind: ExhibitKind): boolean {
+  return kind === "goupil" || kind === "foton" || kind === "counter";
+}
 
 export type ContextMenuState = {
   id: string;
@@ -73,7 +78,7 @@ export const DOOR_W = DOOR_PAIR_W * 2 + DOOR_MULLION;
 export const DOOR_H = 2.1;
 /** Vnitřní roh haly vlevo od stánku. */
 export const CORNER_X = -2.6;
-export const STORAGE_KEY = "contsystem-stanek-05-v2";
+export const STORAGE_KEY = "contsystem-stanek-05-v3";
 /** Starý formát (jen pole objektů). */
 export const STORAGE_KEY_LEGACY = "contsystem-stanek-05-v1";
 
@@ -227,18 +232,19 @@ export const DEFAULT_LAYOUT: Exhibit[] = [
     d: 1.9,
     h: 1.78,
   },
-  // —— Lidé na stánku (byznys / návštěvníci) ——
+  // —— Lidé (mimo nábytek / stroje, sedící přesně na židlích) ——
   {
     id: "figure-sit-1",
     kind: "figure",
     name: "U stolu · host",
     detail: "sedí, jednání",
-    x: 4.12,
-    z: 1.48,
-    rot: 155,
-    w: 0.45,
+    // Židle 1 + mírný posun dopředu od opěradla
+    x: 4.15,
+    z: 1.45,
+    rot: 160,
+    w: 0.42,
     d: 0.55,
-    h: 1.35,
+    h: 1.38,
     figurePose: "sit",
     figureOutfit: 0,
   },
@@ -247,96 +253,43 @@ export const DEFAULT_LAYOUT: Exhibit[] = [
     kind: "figure",
     name: "U stolu · obchodník",
     detail: "sedí, jednání",
-    x: 5.26,
-    z: 1.45,
-    rot: 205,
-    w: 0.45,
+    // Židle 2 + mírný posun dopředu od opěradla
+    x: 5.25,
+    z: 1.42,
+    rot: 200,
+    w: 0.42,
     d: 0.55,
-    h: 1.35,
+    h: 1.38,
     figurePose: "sit",
-    figureOutfit: 2,
-  },
-  {
-    id: "figure-sit-3",
-    kind: "figure",
-    name: "U stolu · partner",
-    detail: "sedí naproti",
-    x: 4.69,
-    z: 0.42,
-    rot: 5,
-    w: 0.45,
-    d: 0.55,
-    h: 1.35,
-    figurePose: "sit",
-    figureOutfit: 1,
+    figureOutfit: 4,
   },
   {
     id: "figure-counter",
     kind: "figure",
     name: "U pultu · hosteska",
     detail: "ContSystem, stojí",
-    x: 9.15,
-    z: 4.15,
-    rot: 35,
+    // Za pultem směrem do stánku — mimo pult i barové židle
+    x: 8.75,
+    z: 3.95,
+    rot: 45,
     w: 0.4,
     d: 0.4,
-    h: 1.75,
+    h: 1.78,
     figurePose: "stand",
     figureOutfit: 2,
   },
   {
-    id: "figure-visitor",
-    kind: "figure",
-    name: "U pultu · návštěvník",
-    detail: "stojí u barovek",
-    x: 9.55,
-    z: 5.05,
-    rot: -150,
-    w: 0.4,
-    d: 0.4,
-    h: 1.75,
-    figurePose: "stand",
-    figureOutfit: 3,
-  },
-  {
     id: "figure-goupil",
     kind: "figure",
-    name: "U Goupilu · technik",
-    detail: "ukazuje stroj",
-    x: 4.35,
-    z: 2.55,
-    rot: -40,
+    name: "U stroje · zájemce",
+    detail: "prohlíží Goupil",
+    // Volný koridor mezi stolem a Goupilem
+    x: 3.55,
+    z: 1.05,
+    rot: -50,
     w: 0.4,
     d: 0.4,
-    h: 1.75,
-    figurePose: "stand",
-    figureOutfit: 4,
-  },
-  {
-    id: "figure-foton",
-    kind: "figure",
-    name: "U Rangeru · zájemce",
-    detail: "prohlíží vůz",
-    x: 6.55,
-    z: 2.35,
-    rot: 25,
-    w: 0.4,
-    d: 0.4,
-    h: 1.75,
-    figurePose: "stand",
-    figureOutfit: 0,
-  },
-  {
-    id: "figure-aisle",
-    kind: "figure",
-    name: "V uličce · kolemjdoucí",
-    detail: "prochází kolem",
-    x: 6.2,
-    z: 4.55,
-    rot: -95,
-    w: 0.4,
-    d: 0.4,
-    h: 1.75,
+    h: 1.78,
     figurePose: "stand",
     figureOutfit: 1,
   },

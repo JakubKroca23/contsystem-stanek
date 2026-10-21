@@ -1,17 +1,24 @@
 "use client";
 
-import { BOOTH_GROUP_ID, type ContextMenuState } from "@/lib/layout";
+import type { ContextMenuState } from "@/lib/layout";
 
 type Props = {
   menu: ContextMenuState;
-  onMove: () => void;
+  hasControls?: boolean;
+  onControls?: () => void;
   onDimensions: () => void;
   onAppearance: () => void;
   onClose: () => void;
 };
 
-export function ObjectContextMenu({ menu, onMove, onDimensions, onAppearance, onClose }: Props) {
-  const booth = menu.id === BOOTH_GROUP_ID;
+export function ObjectContextMenu({
+  menu,
+  hasControls,
+  onControls,
+  onDimensions,
+  onAppearance,
+  onClose,
+}: Props) {
   const left = Math.min(menu.clientX, typeof window !== "undefined" ? window.innerWidth - 180 : menu.clientX);
   const top = Math.min(menu.clientY, typeof window !== "undefined" ? window.innerHeight - 160 : menu.clientY);
 
@@ -23,13 +30,9 @@ export function ObjectContextMenu({ menu, onMove, onDimensions, onAppearance, on
         style={{ left, top }}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <MenuItem label="Přesunout" onClick={onMove} />
-        {!booth && (
-          <>
-            <MenuItem label="Rozměry" onClick={onDimensions} />
-            <MenuItem label="Vzhled" onClick={onAppearance} />
-          </>
-        )}
+        {hasControls && onControls && <MenuItem label="Ovládání" onClick={onControls} />}
+        <MenuItem label="Rozměry" onClick={onDimensions} />
+        <MenuItem label="Vzhled" onClick={onAppearance} />
       </div>
     </div>
   );

@@ -20,7 +20,7 @@ export function Hall({ boothShift = DEFAULT_BOOTH_SHIFT }: { boothShift?: BoothS
         zIndexRange={[0, 0]}
         style={{ pointerEvents: "none" }}
       >
-        <div className="whitespace-nowrap text-[13px] font-medium text-[#3c4450]">10,00 m · ulička</div>
+        <div className="whitespace-nowrap text-[13px] font-medium text-[#3c4450]">10,00 m</div>
       </Html>
       <Html
         position={[boothShift.x - 0.7, 0.15, boothShift.z + BOOTH_D / 2]}
