@@ -15,6 +15,8 @@ export type LiveScenePayload = {
   machines: Record<string, MachinePose>;
   boothShift: BoothShift;
   clientId?: string;
+  /** Celý snapshot (reset) — jinak se mergují jen položky zamčené clientId. */
+  replaceAll?: boolean;
 };
 
 export type LiveLock = { clientId: string; lockedAt: number };

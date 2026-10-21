@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import {
+  BOOTH_GROUP_ID,
   DEFAULT_BOOTH_SHIFT,
   DEFAULT_LAYOUT,
   isExhibit,
@@ -137,6 +138,14 @@ function broadcast(state: LiveSceneState) {
   }
 }
 
+type LockMapLike = {
+  get: (itemId: string) => { clientId: string } | null;
+};
+
+function boothLockMap(): LockMapLike | null {
+  return (globalThis as { __boothLockMap?: LockMapLike }).__boothLockMap ?? null;
+}
+
 export function putLiveState(payload: LiveScenePayload): LiveSceneState {
   if (!Array.isArray(payload.items) || !payload.items.every(isExhibit)) {
     throw new Error("Neplatná data rozmístění");
@@ -157,13 +166,44 @@ export function putLiveState(payload: LiveScenePayload): LiveSceneState {
   const current = db.select().from(liveScene).where(eq(liveScene.id, LIVE_ID)).get()!;
   const now = new Date();
   const revision = current.revision + 1;
+  const clientId = typeof payload.clientId === "string" ? payload.clientId : null;
+  const replaceAll = payload.replaceAll === true;
+  const locks = boothLockMap();
+
+  let nextItems = payload.items;
+  let nextMachines = payload.machines;
+  let nextBoothShift = payload.boothShift;
+
+  if (!replaceAll && clientId && locks) {
+    const baseItems = parseItems(current.itemsJson);
+    const baseMachines = parseMachines(current.machinesJson);
+    const baseShift = parseBoothShift(current.boothShiftJson);
+    const byId = new Map(payload.items.map((item) => [item.id, item]));
+
+    nextItems = baseItems.map((item) => {
+      const lock = locks.get(item.id);
+      if (lock?.clientId === clientId) {
+        return byId.get(item.id) ?? item;
+      }
+      return item;
+    });
+
+    nextMachines = { ...baseMachines };
+    for (const [id, pose] of Object.entries(payload.machines)) {
+      const lock = locks.get(id);
+      if (lock?.clientId === clientId) nextMachines[id] = pose;
+    }
+
+    const boothLock = locks.get(BOOTH_GROUP_ID);
+    nextBoothShift = boothLock?.clientId === clientId ? payload.boothShift : baseShift;
+  }
 
   db.update(liveScene)
     .set({
       revision,
-      itemsJson: JSON.stringify(payload.items),
-      machinesJson: JSON.stringify(payload.machines),
-      boothShiftJson: JSON.stringify(payload.boothShift),
+      itemsJson: JSON.stringify(nextItems),
+      machinesJson: JSON.stringify(nextMachines),
+      boothShiftJson: JSON.stringify(nextBoothShift),
       updatedAt: now,
     })
     .where(eq(liveScene.id, LIVE_ID))
@@ -171,7 +211,7 @@ export function putLiveState(payload: LiveScenePayload): LiveSceneState {
 
   const state = rowToState(
     db.select().from(liveScene).where(eq(liveScene.id, LIVE_ID)).get()!,
-    payload.clientId ?? null,
+    clientId,
   );
   broadcast(state);
   return state;

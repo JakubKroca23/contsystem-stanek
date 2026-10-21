@@ -89,6 +89,7 @@ export async function PUT(request: Request) {
       machines: body.machines,
       boothShift: body.boothShift,
       clientId: typeof body.clientId === "string" ? body.clientId : undefined,
+      replaceAll: body.replaceAll === true,
     });
 
     return Response.json({ state: publicLiveState(state) });

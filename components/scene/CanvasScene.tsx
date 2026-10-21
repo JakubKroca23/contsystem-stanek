@@ -280,7 +280,7 @@ function ExhibitNode({
             openMenu(event.clientX, event.clientY);
             return;
           }
-          // Levé = kamera; výběr jen krátkým klikem bez tahu.
+          // Levé = pan kamery + výběr krátkým klikem bez tahu.
           if (event.button === 0) {
             const pointerId = event.pointerId;
             const gesture = { x: event.clientX, y: event.clientY, pointerId, moved: false };
@@ -310,12 +310,12 @@ function ExhibitNode({
             window.addEventListener("pointercancel", onUp);
             return;
           }
-          // Kolečko (prostřední) = jen kamera (OrbitControls PAN) — nic nevybírat ani neposouvat.
+          // Kolečko (prostřední) = rotace kamery — nic nevybírat.
         }}
         onPointerOver={(event) => {
           event.stopPropagation();
           if (isSceneDragging()) return;
-          // Během tahu kamery (levé tlačítko) hover nepřepínat.
+          // Během tahu kamery hover nepřepínat.
           if (leftClickRef.current?.moved) return;
           onHover(item.id);
           document.body.style.cursor = lockedByOther ? "not-allowed" : !readOnly && selected ? "grab" : "pointer";
@@ -477,8 +477,26 @@ function SceneBody({
         rotation={[-Math.PI / 2, 0, 0]}
         position={[5, 0, 8]}
         onPointerDown={(event) => {
+          // Odznčení jen krátkým klikem — pan/rotace kamery výběr neruší.
           if (event.button !== 0) return;
-          onSelect(null);
+          const pointerId = event.pointerId;
+          const startX = event.clientX;
+          const startY = event.clientY;
+          let moved = false;
+          const onMove = (ev: PointerEvent) => {
+            if (ev.pointerId !== pointerId) return;
+            if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > SELECT_CLICK_PX) moved = true;
+          };
+          const onUp = (ev: PointerEvent) => {
+            if (ev.pointerId !== pointerId) return;
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onUp);
+            if (!moved) onSelect(null);
+          };
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+          window.addEventListener("pointercancel", onUp);
         }}
       >
         <planeGeometry args={[60, 40]} />
@@ -498,8 +516,8 @@ function SceneBody({
         zoomToCursor
         screenSpacePanning
         mouseButtons={{
-          LEFT: THREE.MOUSE.ROTATE,
-          MIDDLE: THREE.MOUSE.PAN,
+          LEFT: THREE.MOUSE.PAN,
+          MIDDLE: THREE.MOUSE.ROTATE,
           RIGHT: -1 as unknown as THREE.MOUSE,
         }}
         target={[5.4 + boothShift.x, 1.25, 2.2 + boothShift.z]}

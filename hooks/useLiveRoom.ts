@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "@/lib/base-path";
-import type { BoothShift, Exhibit, MachinePose } from "@/lib/layout";
+import { BOOTH_GROUP_ID, type BoothShift, type Exhibit, type MachinePose } from "@/lib/layout";
 import type { LiveLock, WsClientMessage, WsServerMessage } from "@/lib/live-types";
 
 type ApplyState = (payload: {
@@ -44,7 +44,7 @@ type PendingLock = {
 const RECONNECT_MIN_MS = 500;
 const RECONNECT_MAX_MS = 5000;
 const POSE_THROTTLE_MS = 33;
-const COMMIT_DEBOUNCE_MS = 200;
+const COMMIT_DEBOUNCE_MS = 280;
 const HEARTBEAT_MS = 5000;
 
 function createClientId() {
@@ -99,12 +99,30 @@ export function useLiveRoom({
 
   const applyState = useCallback((message: Extract<WsServerMessage, { type: "hello" | "state" }>) => {
     if (message.type === "state" && message.clientId === clientId.current) return;
+    // Hello vždy plný snapshot; state z cizího commitu nesmí přepsat naše zamčené položky.
+    const mine = lastLocks.current;
+    let items = message.items;
+    let machines = message.machines;
+    let boothShift = message.boothShift;
+    if (message.type === "state") {
+      const snap = optionsRef.current.getSnapshot();
+      items = message.items.map((item) =>
+        mine[item.id]?.clientId === clientId.current
+          ? (snap.items.find((local) => local.id === item.id) ?? item)
+          : item,
+      );
+      machines = { ...message.machines };
+      for (const [id, lock] of Object.entries(mine)) {
+        if (lock.clientId === clientId.current && snap.machines[id]) {
+          machines[id] = snap.machines[id];
+        }
+      }
+      if (mine[BOOTH_GROUP_ID]?.clientId === clientId.current) {
+        boothShift = snap.boothShift;
+      }
+    }
     applyingRemote.current = true;
-    optionsRef.current.applyRemote({
-      items: message.items,
-      machines: message.machines,
-      boothShift: message.boothShift,
-    });
+    optionsRef.current.applyRemote({ items, machines, boothShift });
     queueMicrotask(() => {
       applyingRemote.current = false;
     });
@@ -140,7 +158,7 @@ export function useLiveRoom({
     [resolvePendingLocks],
   );
 
-  const pushNow = useCallback(async () => {
+  const pushNow = useCallback(async (opts?: { replaceAll?: boolean }) => {
     if (readOnly || !ready.current) return;
     const snap = optionsRef.current.getSnapshot();
     try {
@@ -152,6 +170,7 @@ export function useLiveRoom({
           items: snap.items,
           machines: snap.machines,
           boothShift: snap.boothShift,
+          replaceAll: opts?.replaceAll === true,
         }),
       });
       setStatusError(null);

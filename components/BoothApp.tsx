@@ -109,11 +109,6 @@ export default function BoothApp() {
   const [viewError, setViewError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
-  const updateItem = useCallback((id: string, patch: Partial<Exhibit>) => {
-    if (readOnly) return;
-    setItems((prev) => prev.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)));
-  }, [readOnly]);
-
   const itemsRef = useRef(items);
   const machinesRef = useRef(machines);
   const boothShiftRef = useRef(boothShift);
@@ -199,6 +194,19 @@ export default function BoothApp() {
     onPose: applyRemotePose,
     onLockDenied: handleLockDenied,
   });
+
+  const updateItem = useCallback(
+    (id: string, patch: Partial<Exhibit>) => {
+      if (readOnly) return;
+      setItems((prev) => {
+        const next = prev.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry));
+        itemsRef.current = next;
+        return next;
+      });
+      scheduleCommit();
+    },
+    [readOnly, scheduleCommit],
+  );
 
   const lockedByOther = useCallback(
     (id: string) => Boolean(locks[id] && locks[id].clientId !== clientId),
@@ -292,11 +300,6 @@ export default function BoothApp() {
   }, [items, boothShift, readOnly]);
 
   useEffect(() => {
-    if (readOnly) return;
-    scheduleCommit();
-  }, [items, machines, boothShift, readOnly, scheduleCommit]);
-
-  useEffect(() => {
     if (!viewToken) return;
     // ověření tokenu — když state endpoint 403
     void (async () => {
@@ -316,6 +319,7 @@ export default function BoothApp() {
       const next = { x: round2(boothShiftRef.current.x + dx), z: round2(boothShiftRef.current.z + dz) };
       boothShiftRef.current = next;
       setBoothShift(next);
+      scheduleCommit();
       return;
     }
     if (lockedByOther(selected)) {
@@ -330,7 +334,8 @@ export default function BoothApp() {
     delete remoteTargets.current[selected];
     setItems(nextItems);
     sendPose({ itemId: selected, x: next.x, z: next.z, rot: next.rot, machine: machinesRef.current[selected] });
-  }, [lockedByOther, readOnly, selected, sendPose]);
+    scheduleCommit();
+  }, [lockedByOther, readOnly, scheduleCommit, selected, sendPose]);
 
   const setPose = useCallback((id: string, patch: Partial<MachinePose>) => {
     if (readOnly) return;
@@ -344,7 +349,8 @@ export default function BoothApp() {
     setMachines(nextMachines);
     const item = itemsRef.current.find((entry) => entry.id === id);
     if (item) sendPose({ itemId: id, x: item.x, z: item.z, rot: item.rot, machine: nextMachine });
-  }, [lockedByOther, readOnly, sendPose]);
+    scheduleCommit();
+  }, [lockedByOther, readOnly, scheduleCommit, sendPose]);
 
   useEffect(() => {
     if (readOnly) return;
@@ -424,7 +430,7 @@ export default function BoothApp() {
     selectForMove("goupil");
     setContextMenu(null);
     setInteractionMode("idle");
-    window.setTimeout(() => void pushNow(), 0);
+    window.setTimeout(() => void pushNow({ replaceAll: true }), 0);
   };
 
   const boothSelected = selected === BOOTH_GROUP_ID;
@@ -531,7 +537,7 @@ export default function BoothApp() {
                   counter: mergeMachinePose(nextMachines.counter),
                 });
                 selectForMove(null);
-                window.setTimeout(() => void pushNow(), 0);
+                window.setTimeout(() => void pushNow({ replaceAll: true }), 0);
               }}
             />
             <ShareButton />
