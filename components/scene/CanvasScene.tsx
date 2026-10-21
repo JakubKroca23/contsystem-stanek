@@ -184,6 +184,7 @@ function ExhibitNode({
   readOnly,
   interactionMode,
   dimensionsMode,
+  boothShift,
   remoteTargets,
   onSelectObject,
   onSelectLocked,
@@ -207,6 +208,7 @@ function ExhibitNode({
   onBind: (id: string, object: THREE.Object3D | null) => void;
   onNudge: (dx: number, dz: number, dRot: number) => void;
   dimensionsMode: DimensionsMode;
+  boothShift: BoothShift;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const onBindRef = useRef(onBind);
@@ -403,7 +405,7 @@ function ExhibitNode({
       >
         <Model item={item} pose={pose} selected={false} />
       </group>
-      <EnvelopeDims item={item} pose={pose} selected={selected} mode={dimensionsMode} />
+      <EnvelopeDims objectRef={groupRef} selected={selected} mode={dimensionsMode} />
       {accentMode && <ModelAccent w={fp.w} d={fp.d} h={fp.h} mode={accentMode} />}
       {lockedByOther && hovered && (
         <Html center position={[0, fp.h + 0.32, 0]} style={{ pointerEvents: "none" }}>
@@ -416,7 +418,12 @@ function ExhibitNode({
         <TransformArrows w={fp.w} d={fp.d} onNudge={onNudge} />
       )}
     </RemotePoseLerp>
-    <OverflowDims item={item} pose={pose} selected={selected} mode={dimensionsMode} />
+    <OverflowDims
+      objectRef={groupRef}
+      boothShift={boothShift}
+      selected={selected}
+      mode={dimensionsMode}
+    />
     </>
   );
 }
@@ -538,6 +545,7 @@ function SceneBody({
               readOnly={readOnly}
               interactionMode={interactionMode}
               dimensionsMode={dimensionsMode}
+              boothShift={boothShift}
               remoteTargets={remoteTargets}
               onSelectObject={onSelectObject}
               onSelectLocked={onSelectLocked}
