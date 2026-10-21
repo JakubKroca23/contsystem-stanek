@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { Html, OrbitControls } from "@react-three/drei";
 import { EffectComposer, Outline } from "@react-three/postprocessing";
 import { KernelSize } from "postprocessing";
@@ -137,6 +137,10 @@ function Model({
   }
 }
 
+function isMiddlePointer(event: { button: number }) {
+  return event.button === 1;
+}
+
 function ObjectHud({
   item,
   pose,
@@ -217,7 +221,7 @@ function ExhibitNode({
   lockedByOther: boolean;
   readOnly?: boolean;
   interactionMode: InteractionMode;
-  onSelectObject: (id: string) => void;
+  onSelectObject: (id: string) => boolean | Promise<boolean>;
   onSelectLocked: (id: string) => void;
   onContextMenu: (id: string, clientX: number, clientY: number) => void;
   onHover: (id: string | null) => void;
@@ -232,7 +236,7 @@ function ExhibitNode({
   const drag = useRef<{ x: number; y: number; moved: boolean; pointerId: number } | null>(null);
   const stopDragRef = useRef<(() => void) | null>(null);
   const leftClickRef = useRef<{ x: number; y: number; pointerId: number; moved: boolean } | null>(null);
-  const { camera, controls } = useThree();
+  const { camera } = useThree();
   const right = useRef(new THREE.Vector3());
   const look = useRef(new THREE.Vector3());
   const base = defaultEnvelope(item);
@@ -249,11 +253,6 @@ function ExhibitNode({
     onBindRef.current(item.id, groupRef.current);
     return () => onBindRef.current(item.id, null);
   }, [item.id]);
-
-  const setOrbit = (enabled: boolean) => {
-    const orbit = controls as { enabled?: boolean } | null;
-    if (orbit && typeof orbit.enabled === "boolean") orbit.enabled = enabled;
-  };
 
   const applyDrag = (dx: number, dy: number) => {
     if (dx === 0 && dy === 0) return;
@@ -304,7 +303,7 @@ function ExhibitNode({
             openMenu(event.clientX, event.clientY);
             return;
           }
-          // Levé = kamera (OrbitControls). Výběr jen krátkým klikem bez tahu.
+          // Levé = kamera; výběr jen krátkým klikem bez tahu.
           if (event.button === 0) {
             const pointerId = event.pointerId;
             const gesture = { x: event.clientX, y: event.clientY, pointerId, moved: false };
@@ -334,7 +333,7 @@ function ExhibitNode({
             window.addEventListener("pointercancel", onUp);
             return;
           }
-          // Posun objektu = prostřední tlačítko.
+          // Posun objektu = prostřední tlačítko, až po získání locku.
           if (!isMiddlePointer(event)) return;
           event.stopPropagation();
           event.nativeEvent.preventDefault();
@@ -342,48 +341,50 @@ function ExhibitNode({
             onSelectLocked(item.id);
             return;
           }
-          onSelectObject(item.id);
-          if (readOnly) return;
-          if (interactionMode === "dimensions" || interactionMode === "appearance" || interactionMode === "controls") {
-            return;
-          }
-          if (drag.current) return;
           const pointerId = event.pointerId;
-          drag.current = { x: event.clientX, y: event.clientY, moved: false, pointerId };
-          beginSceneDrag();
-          setOrbit(false);
-          document.body.style.cursor = "grabbing";
+          const startX = event.clientX;
+          const startY = event.clientY;
+          void (async () => {
+            const lockOk = await onSelectObject(item.id);
+            if (lockOk === false || readOnly) return;
+            if (interactionMode === "dimensions" || interactionMode === "appearance" || interactionMode === "controls") {
+              return;
+            }
+            if (drag.current) return;
+            drag.current = { x: startX, y: startY, moved: false, pointerId };
+            beginSceneDrag();
+            document.body.style.cursor = "grabbing";
 
-          const onMove = (ev: PointerEvent) => {
-            const state = drag.current;
-            if (!state || ev.pointerId !== pointerId) return;
-            const dx = ev.clientX - state.x;
-            const dy = ev.clientY - state.y;
-            if (!state.moved && Math.hypot(dx, dy) < 4) return;
-            state.moved = true;
-            state.x = ev.clientX;
-            state.y = ev.clientY;
-            applyDrag(dx, dy);
-          };
-          const end = () => {
-            window.removeEventListener("pointermove", onMove);
-            window.removeEventListener("pointerup", onUp);
-            window.removeEventListener("pointercancel", onUp);
-            stopDragRef.current = null;
-            if (!drag.current) return;
-            drag.current = null;
-            endSceneDrag();
-            setOrbit(true);
-            document.body.style.cursor = selectedRef.current ? "grab" : "";
-          };
-          const onUp = (ev: PointerEvent) => {
-            if (ev.pointerId !== pointerId) return;
-            end();
-          };
-          stopDragRef.current = end;
-          window.addEventListener("pointermove", onMove);
-          window.addEventListener("pointerup", onUp);
-          window.addEventListener("pointercancel", onUp);
+            const onMove = (ev: PointerEvent) => {
+              const state = drag.current;
+              if (!state || ev.pointerId !== pointerId) return;
+              const dx = ev.clientX - state.x;
+              const dy = ev.clientY - state.y;
+              if (!state.moved && Math.hypot(dx, dy) < 4) return;
+              state.moved = true;
+              state.x = ev.clientX;
+              state.y = ev.clientY;
+              applyDrag(dx, dy);
+            };
+            const end = () => {
+              window.removeEventListener("pointermove", onMove);
+              window.removeEventListener("pointerup", onUp);
+              window.removeEventListener("pointercancel", onUp);
+              stopDragRef.current = null;
+              if (!drag.current) return;
+              drag.current = null;
+              endSceneDrag();
+              document.body.style.cursor = selectedRef.current ? "grab" : "";
+            };
+            const onUp = (ev: PointerEvent) => {
+              if (ev.pointerId !== pointerId) return;
+              end();
+            };
+            stopDragRef.current = end;
+            window.addEventListener("pointermove", onMove);
+            window.addEventListener("pointerup", onUp);
+            window.addEventListener("pointercancel", onUp);
+          })();
         }}
         onPointerOver={(event) => {
           event.stopPropagation();
@@ -448,7 +449,7 @@ function SceneBody({
   readOnly?: boolean;
   interactionMode: InteractionMode;
   onSelect: (id: string | null) => void;
-  onSelectObject: (id: string) => void;
+  onSelectObject: (id: string) => boolean | Promise<boolean>;
   onSelectLocked: (id: string) => void;
   onHover: (id: string | null) => void;
   onContextMenu: (id: string, clientX: number, clientY: number) => void;
@@ -479,7 +480,7 @@ function SceneBody({
   const hoverMeshes = useMemo(() => {
     if (!hoverObj) return [];
     return collectMeshes(hoverObj);
-  }, [hoverObj, hovered]);
+  }, [hoverObj]);
 
   const selectedMeshes = useMemo(() => {
     // Hover vybraného má přednost (žlutý outline); jinak modrý výběr.
@@ -627,7 +628,7 @@ export function CanvasScene(props: {
   readOnly?: boolean;
   interactionMode: InteractionMode;
   onSelect: (id: string | null) => void;
-  onSelectObject: (id: string) => void;
+  onSelectObject: (id: string) => boolean | Promise<boolean>;
   onSelectLocked?: (id: string) => void;
   onHover: (id: string | null) => void;
   onContextMenu: (id: string, clientX: number, clientY: number) => void;

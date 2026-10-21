@@ -94,9 +94,9 @@ export default function BoothApp() {
   const viewToken = useMemo(() => readViewTokenFromLocation(), []);
   const readOnly = !!viewToken;
 
-  const initial = useRef(loadState());
-  const [items, setItems] = useState<Exhibit[]>(initial.current.items);
-  const [boothShift, setBoothShift] = useState<BoothShift>(initial.current.boothShift);
+  const [initial] = useState(loadState);
+  const [items, setItems] = useState<Exhibit[]>(initial.items);
+  const [boothShift, setBoothShift] = useState<BoothShift>(initial.boothShift);
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setMode] = useState<GizmoMode>("translate");
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("idle");
@@ -182,7 +182,6 @@ export default function BoothApp() {
     sendPose,
     locks,
     clientId,
-    statusError: liveStatusError,
   } = useLiveScene({
     enabled: true,
     readOnly,
@@ -238,13 +237,12 @@ export default function BoothApp() {
   }, [selectItem]);
 
   const selectForMove = useCallback(
-    (id: string | null) => {
-      void (async () => {
-        const ok = await selectItem(id);
-        if (!ok) return;
-        setContextMenu(null);
-        setInteractionMode(id ? "move" : "idle");
-      })();
+    async (id: string | null) => {
+      const ok = await selectItem(id);
+      if (!ok) return false;
+      setContextMenu(null);
+      setInteractionMode(id ? "move" : "idle");
+      return true;
     },
     [selectItem],
   );
@@ -264,11 +262,6 @@ export default function BoothApp() {
   const showLockDenied = useCallback(() => {
     setStatusError(LOCK_DENIED_MESSAGE);
   }, []);
-
-  useEffect(() => {
-    if (!liveStatusError) return;
-    setStatusError(liveStatusError);
-  }, [liveStatusError]);
 
   useEffect(() => {
     if (!statusError) return;
