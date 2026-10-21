@@ -78,9 +78,9 @@ function ModelAccent({
   h: number;
   mode: "hover" | "selected" | "locked";
 }) {
-  const color = mode === "locked" ? "#f97316" : mode === "hover" ? "#ffcc00" : "#2f8fff";
-  const fillOpacity = mode === "locked" ? 0.2 : mode === "hover" ? 0.18 : 0.16;
-  const edgeOpacity = mode === "locked" ? 1 : mode === "hover" ? 0.95 : 1;
+  const color = mode === "locked" ? "#f97316" : mode === "hover" ? "#f4f6f8" : "#2f8fff";
+  const fillOpacity = mode === "locked" ? 0.2 : mode === "hover" ? 0.14 : 0.16;
+  const edgeOpacity = mode === "locked" ? 1 : mode === "hover" ? 0.85 : 1;
   const edges = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(w * 1.08, h * 1.04, d * 1.08)), [w, d, h]);
   useEffect(() => () => edges.dispose(), [edges]);
 
@@ -253,7 +253,7 @@ function ExhibitNode({
     onContextMenu(item.id, clientX, clientY);
   };
 
-  // Hover i u vybraného; při hoveru žlutý accent má přednost.
+  // Hover i u vybraného; při hoveru světlý accent má přednost.
   const accentMode: "hover" | "selected" | "locked" | null = lockedByOther ? "locked" : hovered ? "hover" : selected ? "selected" : null;
 
   return (
@@ -411,7 +411,7 @@ function SceneBody({
   }, [hoverObj]);
 
   const selectedMeshes = useMemo(() => {
-    // Hover vybraného má přednost (žlutý outline); jinak modrý výběr.
+    // Hover vybraného má přednost (světlý outline); jinak modrý výběr.
     if (!selectedObj || hovered === selected) return [];
     return collectMeshes(selectedObj);
   }, [selectedObj, selected, hovered]);
@@ -539,10 +539,10 @@ function SceneBody({
         <Outline
           selection={hoverMeshes}
           selectionLayer={10}
-          edgeStrength={hoverMeshes.length ? 14 : 0}
-          pulseSpeed={0.45}
-          visibleEdgeColor="#ffcc00"
-          hiddenEdgeColor="#ff9900"
+          edgeStrength={hoverMeshes.length ? 11 : 0}
+          pulseSpeed={0.35}
+          visibleEdgeColor="#f4f6f8"
+          hiddenEdgeColor="#d8dee6"
           kernelSize={KernelSize.MEDIUM}
           blur
           xRay
