@@ -16,11 +16,19 @@ const STAND_SCALE = 1.78 / 1.86;
 
 type Pose = "stand" | "sit";
 
-const SIT_BONES = [
+const POSE_BONES = [
   "hip",
   "spine_01",
   "spine_02",
   "spine_03",
+  "shoulder_l",
+  "shoulder_r",
+  "upperarm_l",
+  "upperarm_r",
+  "lowerarm_l",
+  "lowerarm_r",
+  "hand_l",
+  "hand_r",
   "upperleg_l",
   "upperleg_r",
   "lowerleg_l",
@@ -28,6 +36,11 @@ const SIT_BONES = [
   "foot_l",
   "foot_r",
 ] as const;
+
+type RestPose = {
+  rot: Map<string, THREE.Euler>;
+  pos: Map<string, THREE.Vector3>;
+};
 
 function findBone(root: THREE.Object3D, name: string): THREE.Bone | null {
   let found: THREE.Bone | null = null;
@@ -38,10 +51,10 @@ function findBone(root: THREE.Object3D, name: string): THREE.Bone | null {
   return found;
 }
 
-function captureRest(root: THREE.Object3D) {
+function captureRest(root: THREE.Object3D): RestPose {
   const rot = new Map<string, THREE.Euler>();
   const pos = new Map<string, THREE.Vector3>();
-  for (const name of SIT_BONES) {
+  for (const name of POSE_BONES) {
     const bone = findBone(root, name);
     if (!bone) continue;
     rot.set(name, bone.rotation.clone());
@@ -50,12 +63,8 @@ function captureRest(root: THREE.Object3D) {
   return { rot, pos };
 }
 
-function applyPose(
-  root: THREE.Object3D,
-  pose: Pose,
-  rest: ReturnType<typeof captureRest>,
-) {
-  for (const name of SIT_BONES) {
+function resetBones(root: THREE.Object3D, rest: RestPose) {
+  for (const name of POSE_BONES) {
     const bone = findBone(root, name);
     const r = rest.rot.get(name);
     const p = rest.pos.get(name);
@@ -63,44 +72,67 @@ function applyPose(
     bone.rotation.copy(r);
     bone.position.copy(p);
   }
+}
 
-  if (pose !== "sit") {
-    root.updateMatrixWorld(true);
-    root.traverse((obj) => {
-      const mesh = obj as THREE.SkinnedMesh;
-      if (mesh.isSkinnedMesh) mesh.skeleton.update();
-    });
-    return;
-  }
+function addRot(root: THREE.Object3D, name: string, xDeg: number, yDeg: number, zDeg: number) {
+  const bone = findBone(root, name);
+  if (!bone) return;
+  bone.rotation.x += THREE.MathUtils.degToRad(xDeg);
+  bone.rotation.y += THREE.MathUtils.degToRad(yDeg);
+  bone.rotation.z += THREE.MathUtils.degToRad(zDeg);
+}
 
-  const deg = THREE.MathUtils.degToRad;
-  const ul = findBone(root, "upperleg_l");
-  const ur = findBone(root, "upperleg_r");
-  const ll = findBone(root, "lowerleg_l");
-  const lr = findBone(root, "lowerleg_r");
-  const fl = findBone(root, "foot_l");
-  const fr = findBone(root, "foot_r");
-  const s1 = findBone(root, "spine_01");
-  const s2 = findBone(root, "spine_02");
-  const hip = findBone(root, "hip");
-
-  // Nohy podél lokálního ±X → ohyb v Z (stehno nahoru, koleno, chodidlo).
-  if (ul) ul.rotation.z += deg(85);
-  if (ll) ll.rotation.z += deg(-95);
-  if (fl) fl.rotation.z += deg(20);
-  if (ur) ur.rotation.z += deg(-85);
-  if (lr) lr.rotation.z += deg(95);
-  if (fr) fr.rotation.z += deg(-20);
-  if (s1) s1.rotation.z += deg(12);
-  if (s2) s2.rotation.z += deg(8);
-  // Posazení pánve na výšku sedáku židle (~0.48–0.50 m po scale).
-  if (hip) hip.position.y -= 45;
-
+function flushSkeleton(root: THREE.Object3D) {
   root.updateMatrixWorld(true);
   root.traverse((obj) => {
     const mesh = obj as THREE.SkinnedMesh;
     if (mesh.isSkinnedMesh) mesh.skeleton.update();
   });
+}
+
+/**
+ * GLB je v T-pose. Stoj = paže podél těla; sed = nohy + paže v klíně.
+ * Osa paží: upperarm.y+ (oba stejně) — ověřeno na skeletonu Renderpeople Eric.
+ */
+function applyPose(root: THREE.Object3D, pose: Pose, rest: RestPose) {
+  resetBones(root, rest);
+
+  // Společné: paže z T-pose dolů
+  addRot(root, "upperarm_l", 0, 78, 0);
+  addRot(root, "upperarm_r", 0, 78, 0);
+  addRot(root, "lowerarm_l", 0, 10, 12);
+  addRot(root, "lowerarm_r", 0, 10, -12);
+  addRot(root, "shoulder_l", 0, 0, 6);
+  addRot(root, "shoulder_r", 0, 0, -6);
+
+  if (pose === "stand") {
+    // Lehký přirozený postoj
+    addRot(root, "upperleg_l", 0, 0, 2);
+    addRot(root, "upperleg_r", 0, 0, -2);
+    flushSkeleton(root);
+    return;
+  }
+
+  // Sed: stehna / kolena / chodidla (osa Z podle kostí nohou)
+  addRot(root, "upperleg_l", 0, 0, 85);
+  addRot(root, "lowerleg_l", 0, 0, -95);
+  addRot(root, "foot_l", 0, 0, 22);
+  addRot(root, "upperleg_r", 0, 0, -85);
+  addRot(root, "lowerleg_r", 0, 0, 95);
+  addRot(root, "foot_r", 0, 0, -22);
+  addRot(root, "spine_01", 0, 0, 10);
+  addRot(root, "spine_02", 0, 0, 6);
+  // Paže mírně dopředu (klín)
+  addRot(root, "upperarm_l", 0, -8, -28);
+  addRot(root, "upperarm_r", 0, -8, 28);
+  addRot(root, "lowerarm_l", 0, 35, 20);
+  addRot(root, "lowerarm_r", 0, 35, -20);
+
+  const hip = findBone(root, "hip");
+  // Posazení pánve na sedák židle (~0.48–0.50 m po scale)
+  if (hip) hip.position.y -= 45;
+
+  flushSkeleton(root);
 }
 
 function invertGlossToRoughness(map: THREE.Texture): THREE.CanvasTexture {
@@ -135,7 +167,7 @@ export function EricFigure({
 }) {
   const { scene } = useGLTF(ERIC_URL);
   const [dif, norm, gloss] = useTexture([DIF_URL, NORM_URL, GLOSS_URL]);
-  const restRef = useRef<ReturnType<typeof captureRest> | null>(null);
+  const restRef = useRef<RestPose | null>(null);
   const roughnessRef = useRef<THREE.CanvasTexture | null>(null);
 
   const clone = useMemo(() => {
@@ -173,7 +205,7 @@ export function EricFigure({
     });
 
     clone.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
+      const mesh = obj as THREE.SkinnedMesh;
       if (!mesh.isMesh) return;
       mesh.material = mat;
     });
