@@ -23,6 +23,7 @@ import {
 import { readViewTokenFromLocation } from "@/lib/share";
 import { useLiveScene } from "@/hooks/useLiveScene";
 import { CanvasScene, type GizmoMode } from "./scene/CanvasScene";
+import type { RemotePoseTarget } from "./scene/RemotePoseLerp";
 import { ConfigPanel } from "./ConfigPanel";
 import { ShareButton } from "./ShareButton";
 import { ObjectContextMenu } from "./ObjectContextMenu";
@@ -134,9 +135,16 @@ export default function BoothApp() {
     [],
   );
 
+  const remoteTargets = useRef<Record<string, RemotePoseTarget>>({});
+
   const applyRemote = useCallback(
     (payload: { items: Exhibit[]; machines: Record<string, MachinePose>; boothShift: BoothShift }) => {
-      setItems(mergeItems(payload.items));
+      const merged = mergeItems(payload.items);
+      remoteTargets.current = {};
+      for (const item of merged) {
+        remoteTargets.current[item.id] = { x: item.x, z: item.z, rot: item.rot };
+      }
+      setItems(merged);
       setBoothShift(payload.boothShift);
       setMachines({
         ...defaultMachines(),
@@ -150,16 +158,16 @@ export default function BoothApp() {
   );
 
   const applyRemotePose = useCallback((pose: { itemId: string; x: number; z: number; rot?: number; machine?: unknown }) => {
-    setItems((prev) =>
-      prev.map((entry) =>
-        entry.id === pose.itemId
-          ? { ...entry, x: round2(pose.x), z: round2(pose.z), rot: typeof pose.rot === "number" ? normDeg(pose.rot) : entry.rot }
-          : entry,
-      ),
-    );
+    if (selectedRef.current === pose.itemId) return;
+    const prev = remoteTargets.current[pose.itemId];
+    remoteTargets.current[pose.itemId] = {
+      x: pose.x,
+      z: pose.z,
+      rot: typeof pose.rot === "number" ? pose.rot : (prev?.rot ?? 0),
+    };
     if (pose.machine && typeof pose.machine === "object") {
-      setMachines((prev) => ({
-        ...prev,
+      setMachines((prevMachines) => ({
+        ...prevMachines,
         [pose.itemId]: mergeMachinePose(pose.machine as Partial<MachinePose>),
       }));
     }
@@ -319,6 +327,7 @@ export default function BoothApp() {
     const next = { ...item, x: round2(item.x + dx), z: round2(item.z + dz), rot: normDeg(item.rot + dRot) };
     const nextItems = itemsRef.current.map((entry) => (entry.id === selected ? next : entry));
     itemsRef.current = nextItems;
+    delete remoteTargets.current[selected];
     setItems(nextItems);
     sendPose({ itemId: selected, x: next.x, z: next.z, rot: next.rot, machine: machinesRef.current[selected] });
   }, [lockedByOther, readOnly, selected, sendPose]);
@@ -455,6 +464,7 @@ export default function BoothApp() {
           onNudge={nudge}
           onPose={setPose}
           foreignLocks={foreignLocks}
+          remoteTargets={remoteTargets}
         />
       </div>
 

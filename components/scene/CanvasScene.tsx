@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Html, OrbitControls } from "@react-three/drei";
 import { EffectComposer, Outline } from "@react-three/postprocessing";
@@ -22,6 +22,7 @@ import { Foton, Goupil } from "./vehicles";
 import { CounterControlsPanel } from "./CounterControls";
 import { VehicleControlsPanel } from "./VehicleControls";
 import { TransformArrows } from "./TransformArrows";
+import { RemotePoseLerp, type RemotePoseTarget } from "./RemotePoseLerp";
 import {
   CadBarStool,
   CadCounter,
@@ -206,6 +207,7 @@ function ExhibitNode({
   lockedByOther,
   readOnly,
   interactionMode,
+  remoteTargets,
   onSelectObject,
   onSelectLocked,
   onContextMenu,
@@ -221,6 +223,7 @@ function ExhibitNode({
   lockedByOther: boolean;
   readOnly?: boolean;
   interactionMode: InteractionMode;
+  remoteTargets: MutableRefObject<Record<string, RemotePoseTarget>>;
   onSelectObject: (id: string) => boolean | Promise<boolean>;
   onSelectLocked: (id: string) => void;
   onContextMenu: (id: string, clientX: number, clientY: number) => void;
@@ -287,7 +290,14 @@ function ExhibitNode({
   const accentMode: "hover" | "selected" | "locked" | null = lockedByOther ? "locked" : hovered ? "hover" : selected ? "selected" : null;
 
   return (
-    <group position={[item.x, 0, item.z]} rotation={[0, (item.rot * Math.PI) / 180, 0]}>
+    <RemotePoseLerp
+      itemId={item.id}
+      x={item.x}
+      z={item.z}
+      rot={item.rot}
+      localSelected={selected && !readOnly}
+      remoteTargets={remoteTargets}
+    >
       <group
         ref={groupRef}
         scale={[sx, sy, sz]}
@@ -418,7 +428,7 @@ function ExhibitNode({
       {selected && !readOnly && interactionMode === "controls" && (
         <ObjectHud item={item} pose={pose} onPose={onPose} />
       )}
-    </group>
+    </RemotePoseLerp>
   );
 }
 
@@ -439,6 +449,7 @@ function SceneBody({
   onNudge,
   onPose,
   foreignLocks = {},
+  remoteTargets,
 }: {
   items: Exhibit[];
   boothShift: BoothShift;
@@ -456,6 +467,7 @@ function SceneBody({
   onNudge: (dx: number, dz: number, dRot: number) => void;
   onPose: (id: string, patch: Partial<MachinePose>) => void;
   foreignLocks?: Record<string, true>;
+  remoteTargets: MutableRefObject<Record<string, RemotePoseTarget>>;
 }) {
   const [nodes, setNodes] = useState<Record<string, THREE.Object3D>>({});
   const boothSelected = selected === BOOTH_GROUP_ID;
@@ -534,6 +546,7 @@ function SceneBody({
               lockedByOther={!!foreignLocks[item.id]}
               readOnly={readOnly}
               interactionMode={interactionMode}
+              remoteTargets={remoteTargets}
               onSelectObject={onSelectObject}
               onSelectLocked={onSelectLocked}
               onContextMenu={onContextMenu}
@@ -636,6 +649,7 @@ export function CanvasScene(props: {
   onNudge: (dx: number, dz: number, dRot: number) => void;
   onPose: (id: string, patch: Partial<MachinePose>) => void;
   foreignLocks?: Record<string, true>;
+  remoteTargets: MutableRefObject<Record<string, RemotePoseTarget>>;
 }) {
   const boothShift = props.boothShift ?? DEFAULT_BOOTH_SHIFT;
   const onSelectLocked = props.onSelectLocked ?? (() => undefined);
