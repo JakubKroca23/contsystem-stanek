@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas } from "@react-three/fiber";
 import { Html, OrbitControls } from "@react-three/drei";
 import { EffectComposer, Outline } from "@react-three/postprocessing";
 import { KernelSize } from "postprocessing";
@@ -34,7 +34,7 @@ import {
   CadRoundTable,
 } from "./CadExhibit";
 import { BoothPad, Hall } from "./Hall";
-import { beginSceneDrag, endSceneDrag, isSceneDragging } from "./scene-drag";
+import { isSceneDragging } from "./scene-drag";
 import { DistanceAwareZoom } from "./DistanceAwareZoom";
 
 export type GizmoMode = "translate" | "rotate";
@@ -138,10 +138,6 @@ function Model({
   }
 }
 
-function isMiddlePointer(event: { button: number }) {
-  return event.button === 1;
-}
-
 function ObjectHud({
   item,
   pose,
@@ -234,14 +230,7 @@ function ExhibitNode({
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const onBindRef = useRef(onBind);
-  const onNudgeRef = useRef(onNudge);
-  const selectedRef = useRef(selected);
-  const drag = useRef<{ x: number; y: number; moved: boolean; pointerId: number } | null>(null);
-  const stopDragRef = useRef<(() => void) | null>(null);
   const leftClickRef = useRef<{ x: number; y: number; pointerId: number; moved: boolean } | null>(null);
-  const { camera } = useThree();
-  const right = useRef(new THREE.Vector3());
-  const look = useRef(new THREE.Vector3());
   const base = defaultEnvelope(item);
   const sx = item.w / Math.max(1e-6, base.w);
   const sy = item.h / Math.max(1e-6, base.h);
@@ -249,33 +238,11 @@ function ExhibitNode({
 
   useEffect(() => {
     onBindRef.current = onBind;
-    onNudgeRef.current = onNudge;
-    selectedRef.current = selected;
   });
   useEffect(() => {
     onBindRef.current(item.id, groupRef.current);
     return () => onBindRef.current(item.id, null);
   }, [item.id]);
-
-  const applyDrag = (dx: number, dy: number) => {
-    if (dx === 0 && dy === 0) return;
-    right.current.setFromMatrixColumn(camera.matrixWorld, 0);
-    right.current.y = 0;
-    if (right.current.lengthSq() < 1e-8) right.current.set(1, 0, 0);
-    right.current.normalize();
-    camera.getWorldDirection(look.current);
-    look.current.y = 0;
-    if (look.current.lengthSq() < 1e-8) look.current.set(0, 0, -1);
-    look.current.normalize();
-    const scale = 0.014;
-    onNudgeRef.current(
-      right.current.x * dx * scale + look.current.x * -dy * scale,
-      right.current.z * dx * scale + look.current.z * -dy * scale,
-      0,
-    );
-  };
-
-  useEffect(() => () => stopDragRef.current?.(), []);
 
   const openMenu = (clientX: number, clientY: number) => {
     if (readOnly) return;
@@ -343,58 +310,7 @@ function ExhibitNode({
             window.addEventListener("pointercancel", onUp);
             return;
           }
-          // Posun objektu = prostřední tlačítko, až po získání locku.
-          if (!isMiddlePointer(event)) return;
-          event.stopPropagation();
-          event.nativeEvent.preventDefault();
-          if (lockedByOther) {
-            onSelectLocked(item.id);
-            return;
-          }
-          const pointerId = event.pointerId;
-          const startX = event.clientX;
-          const startY = event.clientY;
-          void (async () => {
-            const lockOk = await onSelectObject(item.id);
-            if (lockOk === false || readOnly) return;
-            if (interactionMode === "dimensions" || interactionMode === "appearance" || interactionMode === "controls") {
-              return;
-            }
-            if (drag.current) return;
-            drag.current = { x: startX, y: startY, moved: false, pointerId };
-            beginSceneDrag();
-            document.body.style.cursor = "grabbing";
-
-            const onMove = (ev: PointerEvent) => {
-              const state = drag.current;
-              if (!state || ev.pointerId !== pointerId) return;
-              const dx = ev.clientX - state.x;
-              const dy = ev.clientY - state.y;
-              if (!state.moved && Math.hypot(dx, dy) < 4) return;
-              state.moved = true;
-              state.x = ev.clientX;
-              state.y = ev.clientY;
-              applyDrag(dx, dy);
-            };
-            const end = () => {
-              window.removeEventListener("pointermove", onMove);
-              window.removeEventListener("pointerup", onUp);
-              window.removeEventListener("pointercancel", onUp);
-              stopDragRef.current = null;
-              if (!drag.current) return;
-              drag.current = null;
-              endSceneDrag();
-              document.body.style.cursor = selectedRef.current ? "grab" : "";
-            };
-            const onUp = (ev: PointerEvent) => {
-              if (ev.pointerId !== pointerId) return;
-              end();
-            };
-            stopDragRef.current = end;
-            window.addEventListener("pointermove", onMove);
-            window.addEventListener("pointerup", onUp);
-            window.addEventListener("pointercancel", onUp);
-          })();
+          // Kolečko (prostřední) = jen kamera (OrbitControls PAN) — nic nevybírat ani neposouvat.
         }}
         onPointerOver={(event) => {
           event.stopPropagation();

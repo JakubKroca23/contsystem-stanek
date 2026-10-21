@@ -639,14 +639,14 @@ export default function BoothApp() {
             <>
               <span className="text-white/90">Oblouky</span> = otočení ·{" "}
               <span className="text-white/90">šipky / Q E</span> = jemný posun ·{" "}
-              <span className="text-white/90">kolečko</span> = posun kamery ·{" "}
+              <span className="text-white/90">kolečko</span> = posun pohledu ·{" "}
               <span className="text-white/90">pravý</span> = menu ·{" "}
               <span className="text-white/90">Esc</span> = zrušit
             </>
           ) : (
             <>
               <span className="text-white/90">Levé</span> = otáčení kamery ·{" "}
-              <span className="text-white/90">kolečko</span> (táhni) = posun pohledu ·{" "}
+              <span className="text-white/90">kolečko</span> = posun pohledu ·{" "}
               <span className="text-white/90">scroll</span> = zoom ·{" "}
               <span className="text-white/90">pravý</span> = menu ·{" "}
               <span className="text-white/90">Esc</span> = zrušit
