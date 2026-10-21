@@ -28,7 +28,7 @@ function CadObject({ factory, selected }: { factory: () => CadHandle; selected?:
   }, [handle]);
 
   useFrame(() => {
-    handle.setShowDimensions(selectedRef.current);
+    handle.setShowDimensions(false);
   });
 
   return <primitive object={handle.root} />;

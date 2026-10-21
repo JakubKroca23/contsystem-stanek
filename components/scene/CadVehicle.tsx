@@ -47,7 +47,7 @@ function CadVehicle({
   useFrame((_, dt) => {
     handle.tick(Math.min(dt, 0.05), {
       ...poseRef.current,
-      showDimensions: selectedRef.current,
+      showDimensions: false,
     });
   });
 

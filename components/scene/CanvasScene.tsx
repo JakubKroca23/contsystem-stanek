@@ -12,12 +12,14 @@ import {
   DEFAULT_LAYOUT,
   DEFAULT_MACHINE,
   type BoothShift,
+  type DimensionsMode,
   type Exhibit,
   type InteractionMode,
   type MachinePose,
 } from "@/lib/layout";
 import { Foton, Goupil } from "./vehicles";
 import { TransformArrows } from "./TransformArrows";
+import { EnvelopeDims, OverflowDims } from "./EnvelopeDims";
 import { RemotePoseLerp, type RemotePoseTarget } from "./RemotePoseLerp";
 import {
   CadBarStool,
@@ -180,6 +182,7 @@ function ExhibitNode({
   lockedByOther,
   readOnly,
   interactionMode,
+  dimensionsMode,
   remoteTargets,
   onSelectObject,
   onSelectLocked,
@@ -202,6 +205,7 @@ function ExhibitNode({
   onHover: (id: string | null) => void;
   onBind: (id: string, object: THREE.Object3D | null) => void;
   onNudge: (dx: number, dz: number, dRot: number) => void;
+  dimensionsMode: DimensionsMode;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const onBindRef = useRef(onBind);
@@ -317,6 +321,7 @@ function ExhibitNode({
           : null;
 
   return (
+    <>
     <RemotePoseLerp
       itemId={item.id}
       x={item.x}
@@ -394,8 +399,9 @@ function ExhibitNode({
           document.body.style.cursor = "";
         }}
       >
-        <Model item={item} pose={pose} selected={selected && interactionMode === "move"} />
+        <Model item={item} pose={pose} selected={false} />
       </group>
+      <EnvelopeDims item={item} selected={selected} mode={dimensionsMode} />
       {accentMode && <ModelAccent w={item.w} d={item.d} h={item.h} mode={accentMode} />}
       {lockedByOther && hovered && (
         <Html center position={[0, item.h + 0.32, 0]} style={{ pointerEvents: "none" }}>
@@ -408,6 +414,8 @@ function ExhibitNode({
         <TransformArrows w={item.w} d={item.d} onNudge={onNudge} />
       )}
     </RemotePoseLerp>
+    <OverflowDims item={item} selected={selected} mode={dimensionsMode} />
+    </>
   );
 }
 
@@ -420,6 +428,7 @@ function SceneBody({
   hovered,
   readOnly,
   interactionMode,
+  dimensionsMode,
   onSelect,
   onSelectObject,
   onSelectLocked,
@@ -437,6 +446,7 @@ function SceneBody({
   hovered: string | null;
   readOnly?: boolean;
   interactionMode: InteractionMode;
+  dimensionsMode: DimensionsMode;
   onSelect: (id: string | null) => void;
   onSelectObject: (id: string) => boolean | Promise<boolean>;
   onSelectLocked: (id: string) => void;
@@ -525,6 +535,7 @@ function SceneBody({
               lockedByOther={!!foreignLocks[item.id]}
               readOnly={readOnly}
               interactionMode={interactionMode}
+              dimensionsMode={dimensionsMode}
               remoteTargets={remoteTargets}
               onSelectObject={onSelectObject}
               onSelectLocked={onSelectLocked}
@@ -635,6 +646,7 @@ export function CanvasScene(props: {
   mode?: GizmoMode;
   readOnly?: boolean;
   interactionMode: InteractionMode;
+  dimensionsMode: DimensionsMode;
   onSelect: (id: string | null) => void;
   onSelectObject: (id: string) => boolean | Promise<boolean>;
   onSelectLocked?: (id: string) => void;

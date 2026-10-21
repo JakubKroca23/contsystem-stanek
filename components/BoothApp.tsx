@@ -15,6 +15,7 @@ import {
   round2,
   type BoothShift,
   type ContextMenuState,
+  type DimensionsMode,
   type Exhibit,
   type InteractionMode,
   type MachinePose,
@@ -100,6 +101,7 @@ export default function BoothApp() {
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setMode] = useState<GizmoMode>("translate");
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("idle");
+  const [dimensionsMode, setDimensionsMode] = useState<DimensionsMode>("auto");
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [panelOpen, setPanelOpen] = useState(!readOnly);
@@ -467,6 +469,7 @@ export default function BoothApp() {
           mode={mode}
           readOnly={readOnly}
           interactionMode={interactionMode}
+          dimensionsMode={dimensionsMode}
           onSelect={clearInteraction}
           onSelectObject={selectForMove}
           onSelectLocked={showLockDenied}
@@ -533,6 +536,25 @@ export default function BoothApp() {
             </button>
             <button type="button" className="rounded-full px-3 py-1.5 hover:bg-white/10" onClick={resetLayout}>
               Obnovit
+            </button>
+            <span className="mx-0.5 h-4 w-px bg-white/20" aria-hidden />
+            <button
+              type="button"
+              data-on={dimensionsMode === "all"}
+              className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45"
+              onClick={() => setDimensionsMode("all")}
+              title="Zobrazit kóty všech objektů"
+            >
+              Kóty vše
+            </button>
+            <button
+              type="button"
+              data-on={dimensionsMode === "off"}
+              className="rounded-full px-3 py-1.5 hover:bg-white/10 data-[on=true]:bg-[#1574d4]/45"
+              onClick={() => setDimensionsMode((m) => (m === "off" ? "auto" : "off"))}
+              title={dimensionsMode === "off" ? "Zapnout kóty (auto při výběru)" : "Skrýt všechny kóty"}
+            >
+              {dimensionsMode === "off" ? "Kóty auto" : "Skrýt kóty"}
             </button>
           </div>
         </div>

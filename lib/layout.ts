@@ -306,24 +306,58 @@ export function round2(value: number) {
   return Math.round(value * 100) / 100;
 }
 
-export function footprintOutside(item: Pick<Exhibit, "x" | "z" | "rot" | "w" | "d">) {
+export type FootprintOverflow = {
+  left: number;
+  right: number;
+  front: number;
+  back: number;
+};
+
+/** Rohy obálky ve stánkových metrech (před boothShift). */
+export function footprintWorldCorners(item: Pick<Exhibit, "x" | "z" | "rot" | "w" | "d">) {
   const hw = item.w / 2;
   const hd = item.d / 2;
   const a = (item.rot * Math.PI) / 180;
   const c = Math.cos(a);
   const s = Math.sin(a);
-  const corners: Array<[number, number]> = [
+  const local: Array<[number, number]> = [
     [hw, hd],
     [hw, -hd],
     [-hw, hd],
     [-hw, -hd],
   ];
-  return corners.some(([x, z]) => {
-    const wx = item.x + x * c + z * s;
-    const wz = item.z - x * s + z * c;
-    return wx < -0.04 || wx > BOOTH_W + 0.04 || wz < -0.04 || wz > BOOTH_D + 0.04;
-  });
+  return local.map(([x, z]) => ({
+    x: item.x + x * c + z * s,
+    z: item.z - x * s + z * c,
+  }));
 }
+
+export function footprintOverflow(item: Pick<Exhibit, "x" | "z" | "rot" | "w" | "d">): FootprintOverflow {
+  const corners = footprintWorldCorners(item);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const p of corners) {
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minZ = Math.min(minZ, p.z);
+    maxZ = Math.max(maxZ, p.z);
+  }
+  return {
+    left: Math.max(0, -minX),
+    right: Math.max(0, maxX - BOOTH_W),
+    back: Math.max(0, -minZ),
+    front: Math.max(0, maxZ - BOOTH_D),
+  };
+}
+
+export function footprintOutside(item: Pick<Exhibit, "x" | "z" | "rot" | "w" | "d">) {
+  const o = footprintOverflow(item);
+  return o.left > 0.04 || o.right > 0.04 || o.front > 0.04 || o.back > 0.04;
+}
+
+export type DimensionsMode = "off" | "auto" | "all";
 
 export type MachinePose = {
   /** 0 složená přepravní poloha, 1 plně zvednutá plošina (zkratka pro dolní+horní rameno). */

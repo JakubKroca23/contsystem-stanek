@@ -207,10 +207,10 @@ function FlagGlb({
   }, [root, owned]);
 
   useEffect(() => {
-    dimensionGroup.visible = !!selected;
-  }, [selected, dimensionGroup]);
+    dimensionGroup.visible = false;
+  }, [dimensionGroup]);
 
-  dimensionGroup.visible = selectedRef.current;
+  dimensionGroup.visible = false;
 
   return <primitive object={root} />;
 }
