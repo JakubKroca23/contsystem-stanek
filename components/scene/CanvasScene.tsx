@@ -446,8 +446,7 @@ function SceneBody({
         <BoothPad
           selected={boothSelected}
           interactionMode={interactionMode}
-          onSelect={readOnly ? undefined : boothLocked ? () => onSelectLocked(BOOTH_GROUP_ID) : () => onSelectObject(BOOTH_GROUP_ID)}
-          onNudge={readOnly || boothLocked ? undefined : (dx, dz) => onNudge(dx, dz, 0)}
+          onNudge={readOnly || boothLocked || !boothSelected ? undefined : (dx, dz) => onNudge(dx, dz, 0)}
         />
 
         {items

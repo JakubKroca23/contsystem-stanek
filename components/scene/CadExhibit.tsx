@@ -5,13 +5,14 @@ import { useFrame } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import type { CadHandle } from "@/lib/cad/types";
 import { createTableCad, createChairCad, createCounterCad, createStoolCad } from "@/lib/cad/furniture-cad";
-import { createFigureCad, type FigureOptions } from "@/lib/cad/figure-cad";
 import { createPalletForksCad } from "@/lib/cad/pallet-cad";
 import type { MachinePose } from "@/lib/layout";
 import { publicPath } from "@/lib/public-path";
 import { CounterDesktopProps } from "./CounterDesktopProps";
+import { EricFigure } from "./EricFigure";
 
 export { CadFlagContsystem, CadFlagComet } from "./FlagGlb";
+export type { FigureOptions } from "@/lib/cad/figure-cad";
 
 const COUNTER_LOGO = publicPath("/brand/contsystem-group-logo-light.png");
 
@@ -61,17 +62,13 @@ export function CadBarStool({ selected }: { selected?: boolean }) {
 export function CadFigure({
   selected,
   figurePose,
-  figureOutfit,
 }: {
   selected?: boolean;
-  figurePose?: FigureOptions["pose"];
-  figureOutfit?: FigureOptions["outfit"];
+  figurePose?: "stand" | "sit";
+  /** Zachováno kvůli layoutu; vizuál je jednotný Eric GLB. */
+  figureOutfit?: 0 | 1 | 2 | 3 | 4;
 }) {
-  const factory = useMemo(
-    () => () => createFigureCad({ pose: figurePose, outfit: figureOutfit }),
-    [figurePose, figureOutfit],
-  );
-  return <CadObject factory={factory} selected={selected} />;
+  return <EricFigure selected={selected} figurePose={figurePose ?? "stand"} />;
 }
 
 export function CadPalletForks({ selected }: { selected?: boolean }) {

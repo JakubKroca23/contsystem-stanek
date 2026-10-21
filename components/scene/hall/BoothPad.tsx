@@ -10,11 +10,11 @@ import { beginSceneDrag, endSceneDrag } from "../scene-drag";
 export function BoothPad({
   selected,
   interactionMode,
-  onSelect,
   onNudge,
 }: {
   selected?: boolean;
   interactionMode?: InteractionMode;
+  /** Výběr podlahy jen přes UI tlačítko — klik na mesh nic nevybere. */
   onSelect?: () => void;
   onNudge?: (dx: number, dz: number) => void;
 }) {
@@ -78,7 +78,8 @@ export function BoothPad({
     );
   };
 
-  const interactive = !!(onSelect || onNudge);
+  // Klik na podlahu nevybírá; interakce jen drag, když je už vybraná přes tlačítko.
+  const interactive = !!(selected && canDrag);
 
   const startDrag = (event: ThreeEvent<PointerEvent>) => {
     if (!canDrag || drag.current) return;
@@ -133,39 +134,17 @@ export function BoothPad({
                 if (event.button === 1) return;
                 if (event.button !== 0) return;
 
-                // Vybraná plocha stánku: levý tah = posun celé expozice.
-                if (selected && canDrag) {
-                  event.stopPropagation();
-                  event.nativeEvent.preventDefault();
-                  startDrag(event);
-                  return;
-                }
-
-                const pointerId = event.pointerId;
-                const startX = event.clientX;
-                const startY = event.clientY;
-                let moved = false;
-                const onMove = (ev: PointerEvent) => {
-                  if (ev.pointerId !== pointerId) return;
-                  if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) moved = true;
-                };
-                const onUp = (ev: PointerEvent) => {
-                  if (ev.pointerId !== pointerId) return;
-                  window.removeEventListener("pointermove", onMove);
-                  window.removeEventListener("pointerup", onUp);
-                  window.removeEventListener("pointercancel", onUp);
-                  if (!moved) onSelect?.();
-                };
-                window.addEventListener("pointermove", onMove);
-                window.addEventListener("pointerup", onUp);
-                window.addEventListener("pointercancel", onUp);
+                if (!selected || !canDrag) return;
+                event.stopPropagation();
+                event.nativeEvent.preventDefault();
+                startDrag(event);
               }
             : undefined
         }
         onPointerOver={
           interactive
             ? () => {
-                document.body.style.cursor = canDrag ? "grab" : "pointer";
+                document.body.style.cursor = "grab";
               }
             : undefined
         }
