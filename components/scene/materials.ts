@@ -43,6 +43,9 @@ export const mat = {
   vallyGreen: new THREE.MeshStandardMaterial({ color: "#1a4a34", roughness: 0.42, metalness: 0.22 }),
   vallyGreenDark: new THREE.MeshStandardMaterial({ color: "#102e22", roughness: 0.5, metalness: 0.16 }),
   vallyLime: new THREE.MeshStandardMaterial({ color: "#d6e34a", roughness: 0.38, metalness: 0.1 }),
+  /** Safety yellow boom on Vally crane forks (matches product photo). */
+  vallyYellow: new THREE.MeshStandardMaterial({ color: "#e6b422", roughness: 0.4, metalness: 0.12 }),
+  vallyYellowDark: new THREE.MeshStandardMaterial({ color: "#c49212", roughness: 0.45, metalness: 0.1 }),
   cloth: new THREE.MeshStandardMaterial({ color: "#1a4f86", roughness: 0.8, metalness: 0.02 }),
   skin: new THREE.MeshStandardMaterial({ color: "#d7b094", roughness: 0.7, metalness: 0 }),
   concrete: new THREE.MeshStandardMaterial({ color: "#d5d2cc", roughness: 0.92, metalness: 0 }),

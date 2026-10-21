@@ -32,17 +32,33 @@ export const BOOTH_D = 5;
 /**
  * Celý stánek je posunutý k čáře u dveří haly 7 a k zadní stěně.
  * Půdorys v `DEFAULT_LAYOUT` zůstává v místních metrech 0–10 × 0–5.
+ * Runtime offset je editovatelný (posun celé expozice jako skupiny).
  */
 export const BOOTH_SHIFT_X = 1.85;
 export const BOOTH_SHIFT_Z = -2.05;
 
-/** Dveře HALA 7: jedno dvoukřídlé křídlo, světlost 1,80 × 2,10 m. Pravý okraj stánku je těsně před nimi. */
+/** Virtuální výběr — posun celého stánku (všechny objekty najednou). */
+export const BOOTH_GROUP_ID = "__booth__";
+
+export type BoothShift = { x: number; z: number };
+
+export const DEFAULT_BOOTH_SHIFT: BoothShift = { x: BOOTH_SHIFT_X, z: BOOTH_SHIFT_Z };
+
+/**
+ * Dveře HALA 7: dvě dvojice dvoukřídlých dveří vedle sebe.
+ * Jedna dvojice světlost 1,80 × 2,10 m; mezi nimi sloupek.
+ * `DOOR_W` = celková šířka otvoru. Pravý okraj stánku je těsně před nimi.
+ */
 export const DOOR_X = 13;
-export const DOOR_W = 1.8;
+export const DOOR_PAIR_W = 1.8;
+export const DOOR_MULLION = 0.22;
+export const DOOR_W = DOOR_PAIR_W * 2 + DOOR_MULLION;
 export const DOOR_H = 2.1;
 /** Vnitřní roh haly vlevo od stánku. */
 export const CORNER_X = -2.6;
-export const STORAGE_KEY = "contsystem-stanek-05-v1";
+export const STORAGE_KEY = "contsystem-stanek-05-v2";
+/** Starý formát (jen pole objektů). */
+export const STORAGE_KEY_LEGACY = "contsystem-stanek-05-v1";
 
 /**
  * Výchozí rozmístění podle náčrtu ve Wordu
@@ -208,12 +224,6 @@ export const DEFAULT_LAYOUT: Exhibit[] = [
   },
 ];
 
-/** Bílé obálky z náčrtu: Goupil šikmo 5,2 × 3 m, Foton svisle 5,3 × 3 m. */
-export const PLAN_GHOSTS: Array<Pick<Exhibit, "id" | "x" | "z" | "rot" | "w" | "d"> & { label: string }> = [
-  { id: "ghost-goupil", label: "Goupil 5,2 × 3 m", x: 2.7, z: 3.05, rot: 41, w: 3, d: 5.2 },
-  { id: "ghost-foton", label: "X4-14 5,3 × 3 m", x: 7.6, z: 2.77, rot: 0, w: 3.2, d: 5.54 },
-];
-
 export function normDeg(value: number) {
   let d = value % 360;
   if (d > 180) d -= 360;
@@ -245,13 +255,66 @@ export function footprintOutside(item: Pick<Exhibit, "x" | "z" | "rot" | "w" | "
 }
 
 export type MachinePose = {
-  /** 0 složená přepravní poloha, 1 plně zvednutá plošina. */
+  /** 0 složená přepravní poloha, 1 plně zvednutá plošina (zkratka pro dolní+horní rameno). */
   lift: number;
-  /** 0 podpěry u karoserie, 1 rozteč z výkresu. */
+  /** 0 podpěry u karoserie, 1 rozteč z výkresu (zkratka pro nosníky+jacky). */
   legs: number;
+  /** Vodorovné vysunutí podpěr 0–1. */
+  frontBeam: number;
+  /** Svislé jacky vpředu / vzadu 0–1. */
+  frontJack: number;
+  rearJack: number;
+  /** Otoč turreta ve stupních. */
+  turretDeg: number;
+  /** Dolní / horní rameno 0–1. */
+  lowerBoom: number;
+  upperBoom: number;
+  /** Teleskop 0–1. */
+  telescope: number;
+  /** Rotace koše ve stupních. */
+  basketRotDeg: number;
+  /** Řízení ve stupních. */
+  steeringDeg: number;
+  /** Dveře 0–1. */
+  doorsOpen: number;
+  /** Roleta skříně (Ranger) 0–1. */
+  shutterOpen: number;
+  /** Zobrazit CAD kóty. */
+  showDimensions: boolean;
+  /** Pult: stojánek s propiskami. */
+  counterPens: boolean;
+  /** Pult: prospekty. */
+  counterBrochures: boolean;
+  /** Pult: vizitky. */
+  counterCards: boolean;
+  /** Pult: mísa s bonbony. */
+  counterCandy: boolean;
 };
 
-export const DEFAULT_MACHINE: MachinePose = { lift: 0, legs: 1 };
+export const DEFAULT_MACHINE: MachinePose = {
+  lift: 0,
+  legs: 0,
+  frontBeam: 0,
+  frontJack: 0.15,
+  rearJack: 0.15,
+  turretDeg: 0,
+  lowerBoom: 0,
+  upperBoom: 0,
+  telescope: 0,
+  basketRotDeg: 0,
+  steeringDeg: 0,
+  doorsOpen: 0,
+  shutterOpen: 0,
+  showDimensions: false,
+  counterPens: true,
+  counterBrochures: true,
+  counterCards: true,
+  counterCandy: true,
+};
+
+export function mergeMachinePose(partial?: Partial<MachinePose>): MachinePose {
+  return { ...DEFAULT_MACHINE, ...partial };
+}
 
 export function isExhibit(value: unknown): value is Exhibit {
   if (!value || typeof value !== "object") return false;

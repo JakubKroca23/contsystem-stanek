@@ -19,8 +19,11 @@ U vybraného stroje jdou vysouvat podpěry a zvedat plošina. U X4-14 je plné z
 - Nad vybraným objektem je jedno tlačítko. Klik přepíná **Posun** a **Otáčení**, tažení tlačítka objekt posune nebo otočí. U strojů jsou tam i podpěry a plošina.
 - Souřadnice: **X** 0–10 m zleva doprava, **Z** 0 u vstupu do haly 7 a 5 m směrem do uličky. **0°** míří do uličky.
 - Šipky posouvají výběr, **Q / E** otáčí, **Shift** je hrubší krok. **G** posun, **R** otáčení, **H** schová seznam. Seznam vlevo je průhledný a jde skrýt.
-- Bílá obálka je obrys z náčrtu. Rozmístění se ukládá v prohlížeči a jde exportovat do JSON.
+- Najetí v levém seznamu zvýrazní objekt ve scéně (a naopak).
+- **Konfigurace** v panelu ukládá pojmenované stavy (rozmístění + stroje + poznámka) do SQLite na serveru. Kdokoli může uložit, načíst, přepsat i smazat. Lokálně zůstává i `localStorage` a Export JSON.
 - Figurína 175 cm je jen měřítko, v zadání není.
+
+> API `/api/configs` funguje při `npm run dev` / `npm start` / Docker. Statický export pro GitHub Pages API nemá.
 
 ## Spuštění
 
@@ -31,6 +34,25 @@ npm run dev
 
 Vývojový server poslouchá na [http://127.0.0.1:43123](http://127.0.0.1:43123).
 
+## Docker (server-main / zakazky.contsystem.cz)
+
+Produkce: [https://zakazky.contsystem.cz/apps/konfigurator-stanku/](https://zakazky.contsystem.cz/apps/konfigurator-stanku/)  
+Next `basePath` `/apps/konfigurator-stanku`, Traefik PathPrefix (síť `appwrite`), SQLite ve volume `booth-data`.
+
+Na **server-main** (ARM — buildovat tam, ne na notebooku):
+
+```bash
+# z notebooku
+rsync -az --delete \
+  --exclude node_modules --exclude .next --exclude data --exclude .git \
+  ./ ubuntu@92.5.8.24:~/contsystem/konfigurator-stanku/
+
+ssh -i ~/github/server_main.key ubuntu@92.5.8.24 \
+  'cd ~/contsystem/konfigurator-stanku && docker compose up -d --build'
+```
+
+Ověření: `curl -sI https://zakazky.contsystem.cz/apps/konfigurator-stanku/`
+
 ## GitHub Pages
 
-Push na `main` spustí workflow `.github/workflows/pages.yml`. Ten sestaví statický export a publikuje ho na GitHub Pages. U projektového webu je adresa `https://<účet>.github.io/<repo>/`. V nastavení repozitáře je potřeba Pages zdroj **GitHub Actions**.
+Push na `main` spustí workflow `.github/workflows/pages.yml`. Ten sestaví statický export a publikuje ho na GitHub Pages (bez API konfigurací). U projektového webu je adresa `https://<účet>.github.io/<repo>/`. V nastavení repozitáře je potřeba Pages zdroj **GitHub Actions**.

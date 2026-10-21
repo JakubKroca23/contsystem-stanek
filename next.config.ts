@@ -11,9 +11,15 @@ const nextConfig: NextConfig = {
         images: { unoptimized: true },
       }
     : {
-        allowedDevOrigins: ["127.0.0.1", "localhost", "*.agent.cvm.dev"],
+        output: "standalone",
+        ...(basePath ? { basePath, assetPrefix: basePath } : {}),
+        allowedDevOrigins: ["127.0.0.1", "localhost", "*.agent.cvm.dev", "zakazky.contsystem.cz"],
         cacheComponents: true,
         partialPrefetching: true,
+        serverExternalPackages: ["better-sqlite3"],
+        outputFileTracingIncludes: {
+          "/api/**/*": ["./node_modules/better-sqlite3/**/*"],
+        },
       }),
   turbopack: {
     rules: {

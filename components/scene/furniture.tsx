@@ -54,7 +54,7 @@ export function MetalChair() {
 }
 
 export function Counter() {
-  const logo = useTexture(publicPath("/brand/contsystem-logo.png"));
+  const logo = useTexture(publicPath("/brand/contsystem-group-logo-light.png"));
   return (
     <group>
       <mesh position={[0, 0.52, 0]} material={mat.whiteDark} castShadow receiveShadow>
@@ -67,7 +67,7 @@ export function Counter() {
         <boxGeometry args={[0.92, 0.02, 0.4]} />
       </mesh>
       <mesh position={[0, 0.7, 0.26]}>
-        <planeGeometry args={[0.72, 0.2]} />
+        <planeGeometry args={[0.78, 0.31]} />
         <meshStandardMaterial map={logo} transparent roughness={0.6} />
       </mesh>
       <mesh position={[0, 0.08, 0.22]} material={mat.blue}>

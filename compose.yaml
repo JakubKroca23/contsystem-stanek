@@ -1,0 +1,82 @@
+# Konfigurátor stánku — https://zakazky.contsystem.cz/apps/konfigurator-stanku/
+# View-only share — https://share.propoj.app/stanek/<token>
+#
+# Deploy na server-main (ARM):
+#   rsync … && cd ~/contsystem/konfigurator-stanku && docker compose up -d --build
+#
+# DNS: A/AAAA share.propoj.app → IP server-main
+
+services:
+  web:
+    build:
+      context: .
+      target: production
+      args:
+        NEXT_PUBLIC_BASE_PATH: /apps/konfigurator-stanku
+        NEXT_PUBLIC_SHARE_ORIGIN: https://share.propoj.app
+        NEXT_PUBLIC_SHARE_PATH: /stanek
+    image: konfigurator-stanku:latest
+    container_name: konfigurator-stanku-app
+    restart: always
+    environment:
+      NODE_ENV: production
+      BOOTH_DB_PATH: /data/booth.db
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+      NEXT_PUBLIC_BASE_PATH: /apps/konfigurator-stanku
+      NEXT_PUBLIC_SHARE_ORIGIN: https://share.propoj.app
+      NEXT_PUBLIC_SHARE_PATH: /stanek
+    volumes:
+      - booth-data:/data
+    labels:
+      - "traefik.enable=true"
+      # Editor na zakázkách
+      - "traefik.http.routers.konfigurator-stanku.rule=Host(`zakazky.contsystem.cz`) && PathPrefix(`/apps/konfigurator-stanku`)"
+      - "traefik.http.routers.konfigurator-stanku.priority=200"
+      - "traefik.http.routers.konfigurator-stanku.entrypoints=websecure"
+      - "traefik.http.routers.konfigurator-stanku.tls=true"
+      - "traefik.http.routers.konfigurator-stanku.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.konfigurator-stanku.tls.domains[0].main=zakazky.contsystem.cz"
+      - "traefik.http.routers.konfigurator-stanku.service=konfigurator-stanku"
+      # Pretty share URL → Next basePath + ?view=
+      - "traefik.http.middlewares.stanek-share.replacepathregex.regex=^/stanek/([^/]+)/?$$"
+      - "traefik.http.middlewares.stanek-share.replacepathregex.replacement=/apps/konfigurator-stanku/?view=$$1"
+      - "traefik.http.routers.konfigurator-share.rule=Host(`share.propoj.app`) && PathRegexp(`^/stanek/[^/]+/?$$`)"
+      - "traefik.http.routers.konfigurator-share.priority=300"
+      - "traefik.http.routers.konfigurator-share.entrypoints=websecure"
+      - "traefik.http.routers.konfigurator-share.tls=true"
+      - "traefik.http.routers.konfigurator-share.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.konfigurator-share.tls.domains[0].main=share.propoj.app"
+      - "traefik.http.routers.konfigurator-share.middlewares=stanek-share"
+      - "traefik.http.routers.konfigurator-share.service=konfigurator-stanku"
+      # Assets + API na share hostu (stejný basePath)
+      - "traefik.http.routers.konfigurator-share-assets.rule=Host(`share.propoj.app`) && PathPrefix(`/apps/konfigurator-stanku`)"
+      - "traefik.http.routers.konfigurator-share-assets.priority=250"
+      - "traefik.http.routers.konfigurator-share-assets.entrypoints=websecure"
+      - "traefik.http.routers.konfigurator-share-assets.tls=true"
+      - "traefik.http.routers.konfigurator-share-assets.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.konfigurator-share-assets.tls.domains[0].main=share.propoj.app"
+      - "traefik.http.routers.konfigurator-share-assets.service=konfigurator-stanku"
+      - "traefik.http.services.konfigurator-stanku.loadbalancer.server.port=3000"
+      - "traefik.docker.network=appwrite"
+    networks:
+      - appwrite
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/apps/konfigurator-stanku').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+
+volumes:
+  booth-data:
+
+networks:
+  appwrite:
+    external: true
